@@ -20,6 +20,9 @@ pyyaml>=6.0
 # --- portfolio import (Phase 1) -----------------------------------------
 casparser>=1.4
 
+# --- research documents (Phase 4) ------------------------------------------
+pypdf>=5.0
+
 # --- legacy US daily-report app (legacy/us/) --------------------------
 pandas
 yfinance

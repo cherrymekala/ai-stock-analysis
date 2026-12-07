@@ -1,0 +1,22 @@
+{
+  "note": "Public PPFAS Mutual Fund factsheets. PDFs are downloaded to data/docs/ (gitignored), never committed. Page maps are per layout; pages not mapped belong to the AMC entity.",
+  "entities": {
+    "AMC:PPFAS": {"type": "amc", "aliases": ["PPFAS", "PPFAS Mutual Fund", "PPFAS Asset Management", "Parag Parikh Mutual Fund"]},
+    "MF:PPFCF": {"type": "mf", "amfi": [122639], "aliases": ["Parag Parikh Flexi Cap Fund", "Parag Parikh Flexi Cap", "PPFCF", "Parag Parikh Long Term Equity Fund"]},
+    "MF:PPTSF": {"type": "mf", "amfi": [147481], "aliases": ["Parag Parikh ELSS Tax Saver Fund", "Parag Parikh ELSS", "Parag Parikh Tax Saver", "PPTSF"]},
+    "MF:PPDAAF": {"type": "mf", "amfi": [152468], "aliases": ["Parag Parikh Dynamic Asset Allocation Fund", "Parag Parikh Dynamic Asset Allocation", "PPDAAF"]},
+    "MF:PPCHF": {"type": "mf", "amfi": [148958], "aliases": ["Parag Parikh Conservative Hybrid Fund", "Parag Parikh Conservative Hybrid", "PPCHF"]},
+    "MF:PPAF": {"type": "mf", "amfi": [152109], "aliases": ["Parag Parikh Arbitrage Fund", "Parag Parikh Arbitrage", "PPAF"]},
+    "MF:PPLF": {"type": "mf", "amfi": [143269], "aliases": ["Parag Parikh Liquid Fund", "Parag Parikh Liquid", "PPLF"]}
+  },
+  "documents": [
+    {"id": "ppfas-factsheet-2025-09", "url": "https://amc.ppfas.com/downloads/factsheet/2025/ppfas-mf-factsheet-for-September-2025.pdf",
+     "path": "ppfas/factsheet-2025-09.pdf", "doc_type": "factsheet", "as_of": "2025-09-30", "default_entity": "AMC:PPFAS", "layout": "ppfas-factsheet-2025"},
+    {"id": "ppfas-factsheet-2025-10", "url": "https://amc.ppfas.com/downloads/factsheet/2025/ppfas-mf-factsheet-for-October-2025.pdf",
+     "path": "ppfas/factsheet-2025-10.pdf", "doc_type": "factsheet", "as_of": "2025-10-31", "default_entity": "AMC:PPFAS", "layout": "ppfas-factsheet-2025"}
+  ],
+  "layouts": {
+    "ppfas-factsheet-2025": {"MF:PPFCF": "2-4", "MF:PPTSF": "5-6,19-20", "MF:PPDAAF": "7-9,21-22",
+                              "MF:PPCHF": "10-12", "MF:PPAF": "13-14,23", "MF:PPLF": "15-16"}
+  }
+}

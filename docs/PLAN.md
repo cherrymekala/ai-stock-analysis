@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phase 3 alerts built. Next: a week of live alerts, scheme_meta feed, equity satellite screen.
+Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phases 0–4 built. Open: real-CAS check, a week of live alerts, scheme_meta feed, equity satellite screen, company documents.
 
 ## Summary
 
@@ -150,11 +150,11 @@ Exit: a week of alerts with no duplicates and no false feed-failure alerts. Pend
 
 ### Phase 4: research Q&A
 
-- [ ] Ingest factsheets, SIDs, annual reports, concall PDFs for held entities
-- [ ] Port `FilingRAG` to `resolve_entity` and the `as_of` filter
-- [ ] `eval/golden_in.jsonl`: 30+ Indian questions (exit loads, manager names, pledge %, segment revenue)
+- [x] Ingest factsheets (page-aware, entity + as_of per page) via `eval/corpus_in.json`; SIDs/annual reports/concalls use the same loader once downloadable
+- [x] Port `FilingRAG` to `resolve_entity` and the `as_of` filter
+- [x] `eval/golden_in.jsonl`: 38 Indian fund questions + 2 out-of-scope (pledge % and segment revenue wait for company documents)
 
-Exit: hit@5 ≥ 0.9 and entity purity 1.0 on the Indian golden set.
+Exit: hit@5 ≥ 0.9 and entity purity 1.0 on the Indian golden set. **Passed**: hit@5 0.974, purity 1.000 (`eval/rag_in.md`).
 
 ## Evaluation
 
