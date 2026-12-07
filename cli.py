@@ -19,6 +19,12 @@
     python cli.py import-groww holdings.csv --as-of 2026-12-05
     python cli.py portfolio --benchmark 120716
 
+  Screen and suggest (Phase 2; profile in policy/user_profile.yaml):
+    python cli.py risk-quiz                   # sets risk_tolerance / risk_capacity
+    python cli.py scorecard equity.flexi_cap  # category ranking
+    python cli.py suggest [--llm] [--json]    # decision packet + critic-checked explanation
+    python cli.py backtest equity.large_cap --start 2016-01-01
+
 Everything runs against the filings cached under eval/fixtures by
 `fetch_fixtures.py`, so results are offline and reproducible.
 """
@@ -361,11 +367,109 @@ def cmd_portfolio(args) -> int:
     return 0
 
 
+def cmd_risk_quiz(args) -> int:
+    from policy.profile import CAPACITY_QUIZ, QUIZ, run_quiz
+
+    def ask(quiz):
+        out = []
+        for q, opts in quiz:
+            print(q)
+            for i, (text, _) in enumerate(opts):
+                print(f"  {i + 1}. {text}")
+            while True:
+                a = input("> ").strip()
+                if a.isdigit() and 1 <= int(a) <= len(opts):
+                    out.append(int(a) - 1)
+                    break
+        return out
+    print("Tolerance: how you would react\n")
+    t = ask(QUIZ)
+    print("\nCapacity: how much loss you can afford\n")
+    c = ask(CAPACITY_QUIZ)
+    r = run_quiz(t, c)
+    print(f"\nrisk_tolerance: {r['risk_tolerance']}\nrisk_capacity: {r['risk_capacity']}\n"
+          f"-> profile used: {r['risk_profile']}  (put the first two lines in policy/user_profile.yaml)")
+    return 0
+
+
+def cmd_scorecard(args) -> int:
+    from datetime import date
+    from quant.scorecard import scorecard_for_category
+    from store import db
+    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    rows = scorecard_for_category(db.connect(args.db), args.category, as_of, args.benchmark)
+    scored = [r for r in rows if r.score is not None]
+    if not scored:
+        print(f"no fund in {args.category} has 3 years of NAV history in the store; "
+              f"run: python cli.py backfill-nav <code> --peers")
+        return 1
+    for r in scored[: args.top]:
+        m = r.metrics.get("5y") or r.metrics.get("3y")
+        print(f"{r.rank:>3}/{r.peers:<3} {r.score:.3f}  {r.name[:55]:55}  "
+              f"sortino {m.get('sortino', float('nan')):5.2f}  {' '.join(r.reasons)}")
+    return 0
+
+
+def cmd_suggest(args) -> int:
+    from policy import profile as prof
+    from policy.explain import explain, gemini_llm
+    from policy.suggest import build_packet
+    from store import db
+    try:
+        packet = build_packet(db.connect(args.db), prof.load(args.profile))
+    except FileNotFoundError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(packet, indent=2, default=str))
+        return 0
+    llm = gemini_llm() if args.llm else None
+    if args.llm and llm is None:
+        print("(no Gemini credentials; using the template)", file=sys.stderr)
+    out = explain(packet, llm)
+    print(out["text"])
+    if not out["critic"]["ok"]:
+        print("\n(critic rejected the LLM text: " + "; ".join(out["critic"]["problems"]) + ")", file=sys.stderr)
+    print(f"\npacket {packet['id']}  source={out['source']}")
+    return 0
+
+
+def cmd_backtest(args) -> int:
+    from datetime import date
+    from quant.backtest import walk_forward
+    from quant.scorecard import category_peers, load_navs
+    from store import db
+    con = db.connect(args.db)
+    end = date.fromisoformat(args.end) if args.end else date.today()
+    names = category_peers(con, args.category)
+    navs = load_navs(con, list(names), end)
+    bench = load_navs(con, [args.benchmark], end).get(args.benchmark) if args.benchmark else None
+    r = walk_forward(navs, names, args.category, date.fromisoformat(args.start), end, bench,
+                     args.step, args.horizon)
+    if args.json:
+        print(json.dumps(r, indent=2, default=str))
+        return 0
+    if not r["periods"]:
+        print(r["note"])
+        return 1
+    pct = lambda x: "   -  " if x is None else f"{x * 100:6.1f}%"  # noqa: E731
+    print(f"{args.category}: {len(r['periods'])} periods, {args.horizon}-month forward returns")
+    print(f"{'as of':12} {'funds':>5} {'top 20%':>8} {'median':>8} {'bottom':>8} {'index':>8}")
+    for p in r["periods"]:
+        print(f"{p['as_of']:12} {p['funds']:>5} {pct(p['top_quintile']):>8} {pct(p['median']):>8} "
+              f"{pct(p['bottom_quintile']):>8} {pct(p['index']):>8}")
+    print(f"{'mean':12} {'':>5} {pct(r['mean_top_quintile']):>8} {pct(r['mean_median']):>8} "
+          f"{pct(r['mean_bottom_quintile']):>8} {pct(r['mean_index']):>8}")
+    print(f"top quintile beat the median in {r['top_beats_median_pct']:.0%} of periods"
+          + (f", the index in {r['top_beats_index_pct']:.0%}" if r["top_beats_index_pct"] is not None else ""))
+    return 0
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
     for t in ("schemes", "nav", "stocks", "prices", "corporate_actions", "index_tri",
-              "my_holdings", "my_transactions", "fund_holdings"):
+              "my_holdings", "my_transactions", "fund_holdings", "scheme_meta"):
         print(f"{t:18} {con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:>10}")
     print("\nlast runs:")
     for row in con.execute("""SELECT feed, max(run_at), arg_max(ok, run_at), arg_max(as_of, run_at)
@@ -435,6 +539,28 @@ def main() -> int:
     pf.add_argument("--benchmark", type=int, default=None, help="AMFI code to compare each fund against")
     pf.add_argument("--json", action="store_true")
     pf.set_defaults(func=cmd_portfolio)
+
+    sub.add_parser("risk-quiz").set_defaults(func=cmd_risk_quiz)
+
+    sc = sub.add_parser("scorecard"); sc.add_argument("category", help="e.g. equity.flexi_cap")
+    sc.add_argument("--db", default=None, help=dbh); sc.add_argument("--as-of", default=None)
+    sc.add_argument("--benchmark", type=int, default=None, help="AMFI code of an index fund")
+    sc.add_argument("--top", type=int, default=15)
+    sc.set_defaults(func=cmd_scorecard)
+
+    sg = sub.add_parser("suggest"); sg.add_argument("--db", default=None, help=dbh)
+    sg.add_argument("--profile", default=None, help="default policy/user_profile.yaml")
+    sg.add_argument("--llm", action="store_true", help="explain with Gemini (critic-checked)")
+    sg.add_argument("--json", action="store_true", help="print the raw decision packet")
+    sg.set_defaults(func=cmd_suggest)
+
+    bt = sub.add_parser("backtest"); bt.add_argument("category"); bt.add_argument("--db", default=None, help=dbh)
+    bt.add_argument("--start", required=True); bt.add_argument("--end", default=None)
+    bt.add_argument("--benchmark", type=int, default=None)
+    bt.add_argument("--step", type=int, default=12, help="months between rebalance dates")
+    bt.add_argument("--horizon", type=int, default=12, help="forward-return months")
+    bt.add_argument("--json", action="store_true")
+    bt.set_defaults(func=cmd_backtest)
 
     args = p.parse_args()
     return args.func(args)

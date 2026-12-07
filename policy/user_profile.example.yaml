@@ -1,0 +1,25 @@
+# Copy to policy/user_profile.yaml (gitignored) and edit. Example values only.
+deployment: personal
+tax_regime: new                 # new | old
+broker: groww
+sell_only_at_profit: true
+loss_flag_after_months: 12
+monthly_investment: 20000       # rupees of new money per month (SIP), used cash-flow first
+risk_tolerance: moderate        # from `python cli.py risk-quiz`; the profile uses min(capacity, tolerance)
+risk_capacity: moderate         # how much loss you can afford (income stability, emergency fund, horizon)
+rules:
+  aum_floor_cr: 500
+  min_manager_years: 3
+  satellite_cap: 0.30           # max share of a goal in satellite (stocks + active thematic)
+  band_abs_pp: 5                # rebalance when a bucket drifts more than 5 percentage points ...
+  band_rel: 0.25                # ... or more than 25% of its target
+benchmark_code: 0               # AMFI code of an index fund used as the TRI proxy (0 = none)
+goals:
+  - name: short_term_goal
+    needed_by: 2028-06
+    allocation: {debt_liquid: [0.9, 1.0], core: [0.0, 0.1]}
+    holdings: []                # ISINs that belong to this goal
+  - name: long_term_wealth
+    needed_by: 2045
+    allocation: {core: [0.6, 0.8], satellite: [0.2, 0.4]}
+    default: true               # holdings not listed under any goal land here
