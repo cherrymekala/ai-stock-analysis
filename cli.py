@@ -14,6 +14,11 @@
     python cli.py backfill-nav 122639 120716  # mfapi history for schemes (+ peers)
     python cli.py status                      # row counts and last feed runs
 
+  Portfolio (Phase 1, private data stays in data/):
+    python cli.py import-cas cas.pdf          # password prompted (usually your PAN)
+    python cli.py import-groww holdings.csv --as-of 2026-12-05
+    python cli.py portfolio --benchmark 120716
+
 Everything runs against the filings cached under eval/fixtures by
 `fetch_fixtures.py`, so results are offline and reproducible.
 """
@@ -299,10 +304,68 @@ def cmd_backfill_nav(args) -> int:
     return 1 if r["failed"] else 0
 
 
+def cmd_import_cas(args) -> int:
+    import getpass
+    from ingest import cas_import
+    from store import db
+    con = db.connect(args.db)
+    password = args.password or getpass.getpass("CAS password: ")
+    try:
+        r = cas_import.import_cas(con, cas_import.parse_pdf(args.pdf, password))
+    except cas_import.CASImportError as e:
+        db.log_run(con, "cas_import", False, message=str(e))
+        print(f"not imported: {e}", file=sys.stderr)
+        return 1
+    print(f"statement {r['as_of']}: {r['holdings']} holdings, {r['transactions']} transactions")
+    return 0
+
+
+def cmd_import_groww(args) -> int:
+    from datetime import date
+    from ingest import groww_export
+    from store import db
+    r = groww_export.import_groww(db.connect(args.db), args.csv, date.fromisoformat(args.as_of), args.kind)
+    print(f"{r['holdings']} holdings")
+    for name in r["skipped"]:
+        print(f"  skipped (no ISIN): {name}")
+    return 0
+
+
+def cmd_portfolio(args) -> int:
+    from quant.portfolio import summary
+    from store import db
+    s = summary(db.connect(args.db), benchmark_code=args.benchmark)
+    if args.json:
+        print(json.dumps(s, indent=2, default=str))
+        return 0
+    if not s["holdings"]:
+        print("no holdings; run import-cas first")
+        return 1
+    pct = lambda x: "   -  " if x is None else f"{x * 100:6.1f}%"  # noqa: E731
+    print(f"as of {s['as_of']}   value Rs {s['total_value']:,.0f}   XIRR {pct(s['portfolio_xirr'])}")
+    print("\nallocation: " + ", ".join(f"{k} {v * 100:.0f}%" for k, v in s["allocation"]["by_asset"].items()))
+    print(f"\n{'holding':48} {'value':>12} {'gain':>12} {'XIRR':>7}")
+    for h in s["holdings"]:
+        g = h.get("unrealised_gain")
+        print(f"{(h['name'] or h['isin'])[:48]:48} {h['value'] or 0:12,.0f} "
+              f"{'' if g is None else f'{g:,.0f}':>12} {pct(h.get('xirr'))}")
+        if "opportunity_cost" in h:
+            oc = h["opportunity_cost"]
+            print(f"    vs benchmark: Rs {oc['benchmark_value']:,.0f} (gap {oc['gap']:+,.0f})")
+    for f in s["flags"]:
+        print(f"! {f['name']}: {f['flag']} (Rs {f['unrealised_loss']:,.0f})")
+    for fy, g in sorted(s["realised_gains"].items()):
+        print(f"{fy}: equity ST {g['equity_stcg']:,.0f}  LT {g['equity_ltcg']:,.0f}  "
+              f"slab {g['slab']:,.0f}  other LT {g['other_ltcg']:,.0f}  est. tax {g['equity_tax_estimate']:,.0f}")
+    print("\nEstimates only, not tax advice.")
+    return 0
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
-    for t in ("schemes", "nav", "stocks", "prices", "corporate_actions", "index_tri"):
+    for t in ("schemes", "nav", "stocks", "prices", "corporate_actions", "index_tri",
+              "my_holdings", "my_transactions", "fund_holdings"):
         print(f"{t:18} {con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:>10}")
     print("\nlast runs:")
     for row in con.execute("""SELECT feed, max(run_at), arg_max(ok, run_at), arg_max(as_of, run_at)
@@ -358,6 +421,20 @@ def main() -> int:
 
     st = sub.add_parser("status"); st.add_argument("--db", default=None, help=dbh)
     st.set_defaults(func=cmd_status)
+
+    ic = sub.add_parser("import-cas"); ic.add_argument("pdf"); ic.add_argument("--db", default=None, help=dbh)
+    ic.add_argument("--password", default=None, help="omit to be prompted (keeps it out of shell history)")
+    ic.set_defaults(func=cmd_import_cas)
+
+    ig = sub.add_parser("import-groww"); ig.add_argument("csv"); ig.add_argument("--db", default=None, help=dbh)
+    ig.add_argument("--as-of", required=True, help="YYYY-MM-DD of the export")
+    ig.add_argument("--kind", choices=["equity", "mf"], default="equity")
+    ig.set_defaults(func=cmd_import_groww)
+
+    pf = sub.add_parser("portfolio"); pf.add_argument("--db", default=None, help=dbh)
+    pf.add_argument("--benchmark", type=int, default=None, help="AMFI code to compare each fund against")
+    pf.add_argument("--json", action="store_true")
+    pf.set_defaults(func=cmd_portfolio)
 
     args = p.parse_args()
     return args.func(args)

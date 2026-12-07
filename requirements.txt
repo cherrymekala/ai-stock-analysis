@@ -17,6 +17,9 @@ openai>=1.30
 duckdb>=1.1
 pyyaml>=6.0
 
+# --- portfolio import (Phase 1) -----------------------------------------
+casparser>=1.4
+
 # --- legacy US daily-report app (legacy/us/) --------------------------
 pandas
 yfinance
