@@ -117,15 +117,15 @@ Exit: 30 days of clean nightly NAV and price rows.
 
 ### Phase 1: portfolio analysis
 
-- [ ] `ingest/cas_import.py`: CDSL CAS (stocks + MFs) and CAMS/KFintech detailed CAS via `casparser`; fail on `parse_warnings`
-- [ ] `ingest/groww_export.py`: parse Groww holdings export as a top-up
-- [ ] `ingest/amc_portfolios/` for the AMCs you hold (none yet; add as MF holdings appear)
-- [ ] `quant/returns.py` (XIRR, rolling CAGR), `overlap.py`, `lookthrough.py`, `allocation.py`
-- [ ] `quant/tax.py`: FIFO lots; equity LTCG 12.5% over ₹1.25 lakh, STCG 20%; debt bought after 1 Apr 2023 at slab
-- [ ] Loss-age flag (below cost > 12 months) and opportunity-cost report
-- [ ] Tools `get_portfolio_summary`, `get_overlap`; `cli.py import-cas`, `cli.py portfolio`
+- [x] `ingest/cas_import.py`: CDSL CAS (stocks + MFs) and CAMS/KFintech detailed CAS via `casparser`; fail on `parse_warnings`
+- [x] `ingest/groww_export.py`: parse Groww holdings export as a top-up
+- [ ] `ingest/amc_portfolios/` for the AMCs you hold (none yet; add as MF holdings appear). The `fund_holdings` table that look-through and overlap read is in place
+- [x] `quant/returns.py` (XIRR, rolling CAGR), `overlap.py`, `lookthrough.py`, `allocation.py`
+- [x] `quant/tax.py`: FIFO lots; equity LTCG 12.5% over ₹1.25 lakh, STCG 20%; debt bought after 1 Apr 2023 at slab
+- [x] Loss-age flag (below cost > 12 months) and opportunity-cost report
+- [x] Tools `get_portfolio_summary`, `get_overlap`; `cli.py import-cas`, `cli.py portfolio`
 
-Exit: XIRR and capital gains match casparser's reconciled report; overlap matches one hand-computed pair.
+Exit: XIRR and capital gains match casparser's reconciled report (pending: needs a real CAS, run locally); overlap matches one hand-computed pair (done, `tests/test_phase1.py`).
 
 ### Phase 2: screen and suggest
 

@@ -74,3 +74,57 @@ CREATE TABLE IF NOT EXISTS feed_runs (
     rows            INTEGER,
     message         VARCHAR
 );
+
+-- ---------------------------------------------------------------------------
+-- Personal portfolio (Phase 1). These rows come from YOUR CAS / broker
+-- exports. They live only in the local DuckDB file (data/ is gitignored);
+-- never export them into fixtures or commit them.
+
+-- Point-in-time holdings snapshot, one row per instrument per account.
+CREATE TABLE IF NOT EXISTS my_holdings (
+    as_of           DATE NOT NULL,            -- statement date
+    source          VARCHAR NOT NULL,         -- 'cas_cams' | 'cas_cdsl' | 'groww'
+    kind            VARCHAR NOT NULL,         -- 'mf' | 'equity'
+    isin            VARCHAR NOT NULL,
+    account         VARCHAR NOT NULL,         -- folio or demat id ('' if unknown)
+    scheme_code     INTEGER,                  -- AMFI code for MFs
+    name            VARCHAR,
+    units           DOUBLE NOT NULL,
+    price           DOUBLE,
+    value           DOUBLE,
+    cost            DOUBLE,                   -- total cost as the statement reports it
+    ingested_at     TIMESTAMP NOT NULL,
+    PRIMARY KEY (as_of, source, kind, isin, account)
+);
+
+-- Transaction ledger (detailed CAMS/KFintech CAS only). Feeds FIFO lots,
+-- XIRR and capital gains.
+CREATE TABLE IF NOT EXISTS my_transactions (
+    source          VARCHAR NOT NULL,
+    account         VARCHAR NOT NULL,
+    isin            VARCHAR NOT NULL,
+    seq             INTEGER NOT NULL,         -- order within the statement
+    scheme_code     INTEGER,
+    name            VARCHAR,
+    date            DATE NOT NULL,
+    type            VARCHAR NOT NULL,         -- casparser TransactionType
+    units           DOUBLE,
+    amount          DOUBLE,                   -- cash in (+) for buys, out (-) for sells as CAS prints
+    price           DOUBLE,
+    ingested_at     TIMESTAMP NOT NULL,
+    PRIMARY KEY (source, account, isin, seq)
+);
+
+-- Fund portfolio disclosures (AMC monthly factsheets) for look-through and
+-- overlap. weight is a fraction of the fund's net assets.
+CREATE TABLE IF NOT EXISTS fund_holdings (
+    scheme_code     INTEGER NOT NULL,
+    as_of           DATE NOT NULL,
+    isin            VARCHAR NOT NULL,         -- underlying security
+    name            VARCHAR,
+    sector          VARCHAR,
+    asset_class     VARCHAR,                  -- 'equity' | 'debt' | 'cash' | 'other'
+    weight          DOUBLE NOT NULL,
+    ingested_at     TIMESTAMP NOT NULL,
+    PRIMARY KEY (scheme_code, as_of, isin)
+);
