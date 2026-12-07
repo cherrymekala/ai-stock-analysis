@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: **Phase 0 built and verified live** (AMFI and NSE feeds). Next: Phase 1.
+Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Next: scheme_meta feed and the equity satellite screen.
 
 ## Summary
 
@@ -129,15 +129,17 @@ Exit: XIRR and capital gains match casparser's reconciled report (pending: needs
 
 ### Phase 2: screen and suggest
 
-- [ ] `policy/user_profile.yaml` (above) and a short risk questionnaire (profile = min(capacity, tolerance))
-- [ ] `quant/scorecard.py`: within-category percentiles for Sortino/Sharpe (60/40 on 5y/3y), rolling beat-TRI %, capture ratios, alpha, TER
-- [ ] `policy/rules.py`: AUM floor, manager tenure ≥ 3 years, riskometer cap, satellite cap, goal-bucket allocation
-- [ ] `quant/rebalance.py`: ±5 pp or ±25% relative bands; cash-flow first (where to put this month's SIP)
+- [x] `policy/user_profile.yaml` (above) and a short risk questionnaire (profile = min(capacity, tolerance))
+- [x] `quant/scorecard.py`: within-category percentiles for Sortino/Sharpe (60/40 on 5y/3y), rolling beat-TRI %, capture ratios, alpha, TER
+- [x] `policy/rules.py`: AUM floor, manager tenure ≥ 3 years, riskometer cap, satellite cap, goal-bucket allocation
+- [x] `quant/rebalance.py`: ±5 pp or ±25% relative bands; cash-flow first (where to put this month's SIP)
 - [ ] Equity satellite screen: promoter holding and pledge trend from BSE XBRL, MF holding change
-- [ ] Decision packet + reason codes; `get_suggestions`, `get_rebalance_plan`; agent explains via Gemini
-- [ ] `critic/` gates every output
+- [x] Decision packet + reason codes; `get_suggestions`, `get_rebalance_plan`; agent explains via Gemini
+- [x] `critic/` gates every output
 
-Exit: walk-forward backtest report for the scorecard (top quintile vs category median vs index fund).
+Exit: walk-forward backtest report for the scorecard (top quintile vs category median vs index fund). First run in `eval/backtest/large_cap.md`: no edge in large caps (top quintile beat the median in 45–60% of periods); prefer an index fund for core until a category shows an edge.
+
+Still needed for the rules to bite: a `scheme_meta` feed (AUM, TER, manager start, riskometer). Until then those rules report `DATA_MISSING_*` and exclude nothing.
 
 ### Phase 3: watch and alert
 

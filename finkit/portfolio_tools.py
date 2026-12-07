@@ -44,3 +44,60 @@ def register_portfolio_tools(reg: ToolRegistry, db_path: str | None = None) -> T
         return overlap(w[scheme_a], w[scheme_b])
 
     return reg
+
+
+def register_suggestion_tools(reg: ToolRegistry, db_path: str | None = None,
+                              profile_path: str | None = None) -> ToolRegistry:
+    """Phase 2 tools. All read-only; the LLM gets decisions, never makes them."""
+    def _con():
+        from store import db
+        return db.connect(db_path)
+
+    def _profile():
+        from policy import profile
+        return profile.load(profile_path)
+
+    @reg.register(description=(
+        "Scorecard for one mutual fund (AMFI scheme code) against its category peers: score, rank, "
+        "Sortino/Sharpe/capture/alpha over 5y and 3y with percentiles, TER and reason codes."))
+    def get_fund_scorecard(scheme_code: int) -> dict:
+        from datetime import date
+
+        from quant.scorecard import scorecard_for_category
+        con = _con()
+        row = con.execute("SELECT category FROM schemes WHERE scheme_code = ?", [scheme_code]).fetchone()
+        if not row:
+            return {"error": f"Unknown scheme code {scheme_code}."}
+        bench = None
+        try:
+            bench = _profile().benchmark_code
+        except FileNotFoundError:
+            pass
+        for s in scorecard_for_category(con, row[0], date.today(), bench):
+            if s.scheme_code == scheme_code:
+                return s.to_dict()
+        return {"error": f"Scheme {scheme_code} is not a direct-growth plan; scorecards cover direct-growth peers."}
+
+    @reg.register(description=(
+        "The decision packet: where this month's investment should go per goal bucket, with ranked "
+        "eligible funds, reason codes and data date, plus any band breaches and flags. Explain it; "
+        "do not change it."))
+    def get_suggestions() -> dict:
+        from policy.suggest import build_packet
+        try:
+            return build_packet(_con(), _profile())
+        except FileNotFoundError as e:
+            return {"error": str(e)}
+
+    @reg.register(description=(
+        "Rebalance plan per goal: current vs target share of each bucket, band breaches, how to split "
+        "this month's new money (cash flow first), and any sale with its estimated realised gain."))
+    def get_rebalance_plan() -> dict:
+        from policy.suggest import build_packet
+        try:
+            p = build_packet(_con(), _profile())
+        except FileNotFoundError as e:
+            return {"error": str(e)}
+        return {"as_of": p["as_of"], "plans": p["plans"], "sell_only_at_profit": p["sell_only_at_profit"]}
+
+    return reg

@@ -128,3 +128,18 @@ CREATE TABLE IF NOT EXISTS fund_holdings (
     ingested_at     TIMESTAMP NOT NULL,
     PRIMARY KEY (scheme_code, as_of, isin)
 );
+
+-- Scheme facts the rules need that NAVs cannot give (Phase 2). Filled from
+-- AMC factsheets / AMFI disclosures; any column may be NULL, and rules that
+-- need a missing value say so with a DATA_MISSING reason code.
+CREATE TABLE IF NOT EXISTS scheme_meta (
+    scheme_code     INTEGER NOT NULL,
+    as_of           DATE NOT NULL,
+    aum_cr          DOUBLE,                   -- assets under management, Rs crore
+    ter             DOUBLE,                   -- total expense ratio, fraction (0.0065 = 0.65%)
+    manager_since   DATE,                     -- current lead manager's start date on the scheme
+    riskometer      INTEGER,                  -- 1 low .. 6 very high (SEBI riskometer)
+    exit_load       VARCHAR,
+    ingested_at     TIMESTAMP NOT NULL,
+    PRIMARY KEY (scheme_code, as_of)
+);
