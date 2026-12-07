@@ -14,7 +14,7 @@ jobs:
       # to run. They cover filing parsing, chunking, BM25, RRF, MMR, the
       # metrics, the output checks and every agent guard — the parts that are
       # ordinary code and deserve ordinary tests.
-      - run: pip install numpy requests python-dotenv pytest
+      - run: pip install numpy requests python-dotenv pytest duckdb
       - run: python -m pytest tests/ -q
 
   labels:
