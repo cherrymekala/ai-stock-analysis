@@ -1,4 +1,9 @@
-# stock-analysis — grounded SEC-filing QA and a tool-calling agent, built to be measured
+# stock-analysis
+
+> **Now becoming a personal investment agent for Indian stocks and mutual funds.**
+> Phase 0, the data spine, is in place: `ingest/` (AMFI daily NAV, mfapi history, NSE bhavcopy, feed health) writing to a point-in-time DuckDB store in `store/`. Run `python cli.py ingest-daily` nightly (see `setup_cron.sh`) and `python cli.py status` to inspect it. The original US/SEC daily-report app lives on in `legacy/us/` (`python -m legacy.us.main`); `finkit/` and its V0→V4 eval are unchanged. Personal research tool, not investment advice.
+
+## grounded SEC-filing QA and a tool-calling agent, built to be measured
 
 Retrieval and agent tooling over real SEC 10-K filings, written without a framework so every stage can be ablated, unit-tested and explained.
 

@@ -2,10 +2,10 @@ import os, time, json, math
 import pandas as pd
 import yfinance as yf
 import requests
-from constants import SYSTEM_PROMPT, USER_TEMPLATE, FEW_SHOT_USER, FEW_SHOT_ASSISTANT
+from legacy.us.constants import SYSTEM_PROMPT, USER_TEMPLATE, FEW_SHOT_USER, FEW_SHOT_ASSISTANT
 
 try:
-    from sec_filings import (
+    from legacy.us.sec_filings import (
         fetch_sec_filings, 
         fetch_filing_text, 
         get_latest_earnings_transcript, 
@@ -14,7 +14,7 @@ try:
         fetch_insider_trading_data,
         fetch_earnings_transcripts
     )
-    from rag_embeddings import create_filing_rag, EMBEDDINGS_AVAILABLE
+    from legacy.us.rag_embeddings import create_filing_rag, EMBEDDINGS_AVAILABLE
     SEC_FILINGS_AVAILABLE = True
     ADVANCED_SEC_AVAILABLE = True
 except ImportError:

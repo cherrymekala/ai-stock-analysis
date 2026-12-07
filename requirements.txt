@@ -13,7 +13,11 @@ sentence-transformers>=3.0
 # Set OPENROUTER_API_KEY to enable `--llm`. Retrieval metrics never need it.
 openai>=1.30
 
-# --- the original daily-report app (main.py, streamlit_app.py, bot) ------
+# --- India data spine (Phase 0) ------------------------------------------
+duckdb>=1.1
+pyyaml>=6.0
+
+# --- legacy US daily-report app (legacy/us/) --------------------------
 pandas
 yfinance
 streamlit

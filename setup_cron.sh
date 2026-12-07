@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON_BIN=$(which python3)
 VENV_PATH="$SCRIPT_DIR/.venv"
 
-echo "📋 Stock Analysis Cron Setup"
+echo "📋 India data spine cron setup"
 echo "=============================="
 
 if [ ! -d "$VENV_PATH" ]; then
@@ -35,9 +35,9 @@ source "$VENV_PATH/bin/activate"
 cd "$SCRIPT_DIR"
 
 # Run the main analysis and log output
-python3 main.py >> "$SCRIPT_DIR/cron_logs/daily_analysis_$(date +%Y-%m-%d).log" 2>&1
+python3 cli.py ingest-daily >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
 
-echo "✅ Analysis completed at $(date)" >> "$SCRIPT_DIR/cron_logs/daily_analysis_$(date +%Y-%m-%d).log"
+echo "✅ Analysis completed at $(date)" >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log"
 EOF
 
 chmod +x "$CRON_WRAPPER"
@@ -50,16 +50,15 @@ echo ""
 echo "📅 Cron Job Setup Instructions"
 echo "==============================="
 echo ""
-echo "Copy one of the following commands to your crontab:"
+echo "Add this line to your crontab (machine clock in IST):"
 echo ""
-echo "1️⃣  Daily at 9:00 AM:"
-echo "   0 9 * * * $CRON_WRAPPER"
+echo "   Daily at 11:30 PM IST, after AMFI publishes NAVs (~9-11 PM):"
+echo "   30 23 * * * $CRON_WRAPPER"
 echo ""
-echo "2️⃣  Daily at 4:00 PM (after market close):"
-echo "   0 16 * * * $CRON_WRAPPER"
+echo "If the machine clock is UTC, use 18:00 UTC instead:"
+echo "   0 18 * * * $CRON_WRAPPER"
 echo ""
-echo "3️⃣  Every 4 hours (business hours):"
-echo "   0 9,13,17,21 * * * $CRON_WRAPPER"
+echo "Set DISCORD_WEBHOOK_URL in .env to get a DM-style alert when a feed fails."
 echo ""
 echo "─────────────────────────────────────────"
 echo ""

@@ -9,6 +9,11 @@
     python cli.py ingest                      # chunking statistics
     python cli.py agent "Is NVDA's margin story holding up?"
 
+  India data spine (Phase 0):
+    python cli.py ingest-daily                # AMFI NAV + NSE bhavcopy + health check
+    python cli.py backfill-nav 122639 120716  # mfapi history for schemes (+ peers)
+    python cli.py status                      # row counts and last feed runs
+
 Everything runs against the filings cached under eval/fixtures by
 `fetch_fixtures.py`, so results are offline and reproducible.
 """
@@ -255,6 +260,57 @@ def cmd_agent(args) -> int:
     return 0
 
 
+def cmd_ingest_daily(args) -> int:
+    from datetime import date, timedelta
+
+    from ingest import amfi_nav, health, nse_bhavcopy
+    from store import db
+    con = db.connect(args.db)
+    errors = 0
+    try:
+        r = amfi_nav.fetch_and_ingest(con)
+        print(f"AMFI NAV: {r['rows']} rows as of {r['as_of']}")
+        if r["unclassified_categories"]:
+            print(f"  unmapped categories: {r['unclassified_categories']}")
+    except Exception as e:
+        errors += 1; print(f"AMFI NAV failed: {e}", file=sys.stderr)
+    day = date.fromisoformat(args.date) if args.date else date.today()
+    for back in range(args.days):
+        d = day - timedelta(days=back)
+        r = nse_bhavcopy.fetch_and_ingest(con, d)
+        print(f"NSE bhavcopy {d}: {r['rows']} rows" + (" (holiday)" if r.get("holiday") else ""))
+    problems = health.check(con)
+    for pr in problems:
+        print(f"HEALTH: {pr}", file=sys.stderr)
+    health.notify(problems)
+    return 1 if errors else 0
+
+
+def cmd_backfill_nav(args) -> int:
+    from ingest import mf_history
+    from store import db
+    con = db.connect(args.db)
+    codes = [int(c) for c in args.codes]
+    if args.peers:
+        codes = sorted(set(codes) | set(mf_history.peer_codes(con, codes)))
+    print(f"backfilling {len(codes)} schemes")
+    r = mf_history.backfill(con, codes)
+    print(f"{r['rows']} rows; {len(r['failed'])} failed")
+    return 1 if r["failed"] else 0
+
+
+def cmd_status(args) -> int:
+    from store import db
+    con = db.connect(args.db)
+    for t in ("schemes", "nav", "stocks", "prices", "corporate_actions", "index_tri"):
+        print(f"{t:18} {con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:>10}")
+    print("\nlast runs:")
+    for row in con.execute("""SELECT feed, max(run_at), arg_max(ok, run_at), arg_max(as_of, run_at)
+                              FROM feed_runs GROUP BY feed ORDER BY feed""").fetchall():
+        print(f"  {row[0]:14} {row[1]}  ok={row[2]}  as_of={row[3]}")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -288,6 +344,20 @@ def main() -> int:
     ag.add_argument("--model", default=None, help="OpenRouter model id for the planner")
     ag.add_argument("--max-steps", type=int, default=8)
     ag.set_defaults(func=cmd_agent)
+
+    dbh = "DuckDB path (default data/invest.duckdb or $INVEST_DB)"
+    idl = sub.add_parser("ingest-daily"); idl.add_argument("--db", default=None, help=dbh)
+    idl.add_argument("--date", default=None, help="YYYY-MM-DD, default today")
+    idl.add_argument("--days", type=int, default=1, help="also fetch this many prior bhavcopies")
+    idl.set_defaults(func=cmd_ingest_daily)
+
+    bf = sub.add_parser("backfill-nav"); bf.add_argument("codes", nargs="+")
+    bf.add_argument("--db", default=None, help=dbh)
+    bf.add_argument("--peers", action="store_true", help="include category peers (direct-growth)")
+    bf.set_defaults(func=cmd_backfill_nav)
+
+    st = sub.add_parser("status"); st.add_argument("--db", default=None, help=dbh)
+    st.set_defaults(func=cmd_status)
 
     args = p.parse_args()
     return args.func(args)

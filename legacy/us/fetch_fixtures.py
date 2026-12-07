@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Cache real SEC filings to disk so evaluation is offline and reproducible.
 
-    python fetch_fixtures.py                    # default ticker set
-    python fetch_fixtures.py --tickers AAPL,JPM
+    python -m legacy.us.fetch_fixtures                    # default ticker set
+    python -m legacy.us.fetch_fixtures --tickers AAPL,JPM
 
 Why fixtures rather than live calls in the eval: EDGAR is rate-limited, filings
 are superseded, and a benchmark that changes underneath you is not a benchmark.
@@ -19,9 +19,9 @@ from pathlib import Path
 import requests
 
 from finkit.filings import extract_sections, html_to_text
-from sec_filings import HEADERS, fetch_insider_trading_data, fetch_sec_filings, fetch_xbrl_financials
+from legacy.us.sec_filings import HEADERS, fetch_insider_trading_data, fetch_sec_filings, fetch_xbrl_financials
 
-FIXTURES = Path(__file__).resolve().parent / "eval" / "fixtures"
+FIXTURES = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
 DEFAULT_TICKERS = ["AAPL", "MSFT", "NVDA", "JPM", "PFE"]
 KEEP_ITEMS = {"1", "1A", "1C", "3", "5", "7", "7A"}   # narrative sections
 SEC_DELAY = 0.4                                        # EDGAR asks for <10 req/s
