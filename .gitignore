@@ -11,3 +11,8 @@ data/
 .cache/
 .pytest_cache/
 eval/results*.json
+
+# personal investment data
+policy/user_profile.yaml
+*.cas.pdf
+cas/
