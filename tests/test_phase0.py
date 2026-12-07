@@ -133,3 +133,87 @@ def test_health_flags_stale_and_missing_feeds(con):
     db.log_run(con, "nse_bhavcopy", True, date(2026, 12, 1), 2000)
     probs = health.check(con, date(2026, 12, 7))
     assert probs == ["nse_bhavcopy: last data 2026-12-01, 6 days old"]
+
+
+# AMFI's 2026 layout adds Plan and Option columns (8 columns). Lines copied from
+# the live NAVAll.txt; the last row has blank Plan/Option, as ~2,500 live rows do.
+NAVALL_8COL = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+
+Open Ended Schemes(Children’s Fund - Childrens' Fund)
+
+Axis Mutual Fund
+
+135762;INF846K01WO1;-;Axis Children's Fund;Direct Plan;Growth Option;31.6725;04-Dec-2026
+135763;INF846K01WS2;INF846K01WQ6;Axis Children's Fund;Direct Plan;IDCW Option;29.2312;04-Dec-2026
+135759;INF846K01WJ1;-;Axis Children's Fund;Regular Plan;Growth Option;27.5279;04-Dec-2026
+135999;INF846K01ZZ9;-;Axis Children's Fund - Direct Plan - IDCW; ; ;30.0000;04-Dec-2026
+"""
+
+
+def test_parse_navall_8_column_format_uses_amfi_plan_and_option():
+    rows, warnings = amfi_nav.parse_navall(NAVALL_8COL)
+    assert warnings == []
+    assert [r.scheme_code for r in rows] == [135762, 135763, 135759, 135999]
+    assert rows[0].nav == 31.6725 and rows[0].as_of == date(2026, 12, 4)
+    assert [(r.plan, r.option) for r in rows] == [
+        ("direct", "growth"), ("direct", "idcw"), ("regular", "growth"),
+        ("direct", "idcw"),                     # blank columns: falls back to the name
+    ]
+    assert rows[1].isin_reinvest == "INF846K01WQ6"
+    assert rows[0].amc == "Axis Mutual Fund"
+
+
+def test_zero_parsed_rows_fails_the_run_instead_of_logging_success(con, monkeypatch):
+    # A format the parser cannot read must raise and log a failed run, so the
+    # health check alerts. Before, it logged success with 0 rows.
+    broken = NAVALL_8COL.replace("Net Asset Value", "Price").replace("Date", "When")
+
+    class Resp:
+        content = (broken.replace(";31.6725", ";x").replace(";29.2312", ";x")
+                   .replace(";27.5279", ";x").replace(";30.0000", ";x").encode("utf-8"))
+
+    import ingest.http
+    monkeypatch.setattr(ingest.http, "get", lambda url, **kw: Resp())
+    with pytest.raises(RuntimeError, match="parsed 0 NAV rows from 4 scheme lines"):
+        amfi_nav.fetch_and_ingest(con)
+    ok = con.execute("SELECT ok FROM feed_runs WHERE feed = 'amfi_nav' ORDER BY run_at DESC LIMIT 1").fetchone()
+    assert ok == (False,)
+
+
+def test_plan_and_option_are_unknown_when_amfi_and_the_name_are_silent():
+    text = NAVALL_8COL.replace(
+        "135999;INF846K01ZZ9;-;Axis Children's Fund - Direct Plan - IDCW; ; ;30.0000",
+        "135999;INF846K01ZZ9;-;ICICI Prudential Corporate Bond Fund; ; ;30.0000")
+    row = amfi_nav.parse_navall(text)[0][-1]
+    assert (row.plan, row.option) == ("unknown", "unknown")   # not a guessed regular/growth
+
+
+def test_fetch_decodes_utf8_without_a_charset_header(con, monkeypatch):
+    class Resp:
+        content = NAVALL_8COL.encode("utf-8")   # requests would decode this as Latin-1
+
+    import ingest.http
+    monkeypatch.setattr(ingest.http, "get", lambda url, **kw: Resp())
+    monkeypatch.setattr(amfi_nav, "archive", lambda text, as_of: None)
+    amfi_nav.fetch_and_ingest(con)
+    raw = con.execute("SELECT DISTINCT category_raw FROM schemes").fetchone()[0]
+    assert "Children\u2019s" in raw and "\u00e2" not in raw
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("Open Ended Schemes(Equity Schemes - ELSS- Tax Saver Fund)", "equity.elss"),
+    ("Open Ended Schemes(Index Funds - Equity Funds)", "equity.index"),
+    ("Open Ended Schemes(Exchange Traded Funds (ETFs) - Debt ETF)", "debt.etf"),
+    ("Open Ended Schemes(Hybrid Schemes - Balanced Advantage Fund/ Dynamic Asset Allocation)", "hybrid.baf"),
+    ("Open Ended Schemes(Income/Debt Oriented Schemes - Ultra Short to Short Term Fund)", "debt.low_duration"),
+    ("Open Ended Schemes(Children\u2019s Fund - Childrens' Fund)", "solution.children"),
+    ("Open Ended Schemes(Solution Oriented Scheme - Children\u2019s Fund)", "solution.children"),
+    ("Open Ended Schemes(Gilt)", "debt.gilt"),
+    ("Close Ended Schemes(ELSS)", "equity.elss_closed"),
+    ("Close Ended Schemes(Income/Debt Oriented Schemes - Fixed Term Plan)", "debt.fixed_term"),
+    ("Close Ended Schemes(Income/Debt Oriented Schemes - Other Debt Scheme)", "debt.closed_end"),
+    ("Interval Fund Schemes(Income)", "debt.interval"),
+    ("Open Ended Schemes(Equity Scheme - Flexi Cap Fund)", "equity.flexi_cap"),   # unchanged
+])
+def test_classify_2026_amfi_wording(header, expected):
+    assert classify(header) == expected

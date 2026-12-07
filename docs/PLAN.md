@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: **Phase 0 built** (branch `phase0-data-spine`); live feeds not yet verified on a real machine. Next: Phase 1.
+Status as of 2026-12-07: **Phase 0 built and verified live** (AMFI and NSE feeds). Next: Phase 1.
 
 ## Summary
 
@@ -108,7 +108,7 @@ PII rule: CAS PDFs, `my_lots` and `user_profile.yaml` stay local and in `.gitign
 - [x] `store/categories.py`: SEBI categories versioned across the 2026 framework
 - [x] `ingest/nse_bhavcopy.py`: UDiFF bhavcopy keyed on ISIN; split/bonus adjustment
 - [x] Cron at 23:30 IST; `ingest/health.py` posts to `DISCORD_WEBHOOK_URL` on failure
-- [ ] Verify live: run `python cli.py ingest-daily` on your machine (sandbox could not reach AMFI/mfapi/NSE)
+- [x] Verify live: `python cli.py ingest-daily` run on 7 Dec 2026 — 14,251 NAVs, 3,476 NSE prices. It caught AMFI's new 8-column NAVAll format (0 rows parsed before the fix), Latin-1 mojibake and 7,161 unmapped categories; all fixed
 - [ ] `ingest/amfi_history.py` fallback fetcher (chunking helper exists)
 - [ ] Benchmark TRI ingest (`index_tri` table exists; use jugaad-data `index_tri_raw`)
 - [ ] Corporate-action feed to populate `corporate_actions`
