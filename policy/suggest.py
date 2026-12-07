@@ -25,7 +25,7 @@ def candidates(con, bucket: str, profile, as_of: date, rules: dict, held: set[in
                   if s.score is not None]
         meta = latest_meta(con, [s.scheme_code for s in scores], as_of)
         for s in scores:
-            ok, rule_codes = check_fund(meta.get(s.scheme_code), profile, as_of, rules)
+            ok, rule_codes = check_fund(meta.get(s.scheme_code), profile, as_of, rules, bucket)
             if not ok:
                 continue
             out.append({"scheme_code": s.scheme_code, "name": s.name, "category": cat,

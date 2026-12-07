@@ -20,6 +20,13 @@ CANDIDATE_CATEGORIES = {
 }
 
 
+# Riskometer ceiling per goal bucket (1 low .. 6 very high). Every equity fund
+# is rated 6, so a single profile-wide cap would ban equity outright; the
+# profile controls risk through the bucket weights instead, and the ceiling
+# guards the buckets that must stay safe.
+BUCKET_RISKOMETER_CAP = {"core": 6, "satellite": 6, "debt_liquid": 3}
+
+
 def rules_with_defaults(rules: dict | None) -> dict:
     return {**DEFAULT_RULES, **(rules or {})}
 
@@ -37,8 +44,11 @@ def bucket_of(kind: str, category: str | None) -> str:
     return "other"
 
 
-def check_fund(meta: dict | None, profile, as_of: date, rules: dict) -> tuple[bool, list[str]]:
-    """Return (eligible, reason codes). Missing data never excludes; it is flagged."""
+def check_fund(meta: dict | None, profile, as_of: date, rules: dict,
+               bucket: str | None = None) -> tuple[bool, list[str]]:
+    """Return (eligible, reason codes). Missing data never excludes; it is flagged.
+    The riskometer ceiling is the bucket's (BUCKET_RISKOMETER_CAP), falling back to
+    the profile's for funds outside a known bucket."""
     meta = meta or {}
     reasons: list[str] = []
     ok = True
@@ -57,7 +67,8 @@ def check_fund(meta: dict | None, profile, as_of: date, rules: dict) -> tuple[bo
     rm = meta.get("riskometer")
     if rm is None:
         reasons.append("DATA_MISSING_RISKOMETER")
-    elif rm > profile.riskometer_cap:
+    elif rm > BUCKET_RISKOMETER_CAP.get(bucket, profile.riskometer_cap):
         ok = False
-        reasons.append("EXCLUDED_RISKOMETER_ABOVE_PROFILE")
+        reasons.append("EXCLUDED_RISKOMETER_ABOVE_BUCKET" if bucket in BUCKET_RISKOMETER_CAP
+                       else "EXCLUDED_RISKOMETER_ABOVE_PROFILE")
     return ok, reasons

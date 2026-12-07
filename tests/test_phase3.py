@@ -89,9 +89,9 @@ def test_fund_change_needs_a_recorded_previous_value(con):
     a = R.fund_changes(con, date(2026, 12, 2))
     assert [x.rule for x in a] == ["CATEGORY_CHANGE"] and "equity.flexi_cap -> equity.large_cap" in a[0].body
     assert R.fund_changes(con, date(2026, 12, 3)) == []             # reported once
-    con.execute("INSERT INTO scheme_meta VALUES (100001, '2026-12-01', 900, 0.01, '2020-01-01', 5, NULL, now())")
+    con.execute("INSERT INTO scheme_meta (scheme_code, as_of, aum_cr, ter, manager_since, riskometer, exit_load, ingested_at) VALUES (100001, '2026-12-01', 900, 0.01, '2020-01-01', 5, NULL, now())")
     R.fund_changes(con, date(2026, 12, 3))
-    con.execute("INSERT INTO scheme_meta VALUES (100001, '2026-12-04', 900, 0.01, '2026-11-20', 6, NULL, now())")
+    con.execute("INSERT INTO scheme_meta (scheme_code, as_of, aum_cr, ter, manager_since, riskometer, exit_load, ingested_at) VALUES (100001, '2026-12-04', 900, 0.01, '2026-11-20', 6, NULL, now())")
     assert {x.rule for x in R.fund_changes(con, date(2026, 12, 4))} == {"RISKOMETER_CHANGE", "MANAGER_CHANGE"}
 
 

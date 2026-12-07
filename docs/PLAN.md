@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phases 0–4 built. Open: real-CAS check, a week of live alerts, scheme_meta feed, equity satellite screen, company documents.
+Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phases 0–4 built. Open: real-CAS check, a week of live alerts, equity satellite screen, company documents.
 
 ## Summary
 
@@ -139,7 +139,7 @@ Exit: XIRR and capital gains match casparser's reconciled report (pending: needs
 
 Exit: walk-forward backtest report for the scorecard (top quintile vs category median vs index fund). First run in `eval/backtest/large_cap.md`: no edge in large caps (top quintile beat the median in 45–60% of periods); prefer an index fund for core until a category shows an edge.
 
-Still needed for the rules to bite: a `scheme_meta` feed (AUM, TER, manager start, riskometer). Until then those rules report `DATA_MISSING_*` and exclude nothing.
+Fund facts: `cli.py ingest-meta` (weekly; Kuvera via mf.captnemo.in, unofficial) fills AUM, TER, managers and riskometer for ~82% of candidate schemes. Manager tenure is derived from observed team turnover, so the tenure rule stays `DATA_MISSING_MANAGER` until a change is seen. Riskometer ceilings are per bucket (equity 6, debt/liquid 3).
 
 ### Phase 3: watch and alert
 
