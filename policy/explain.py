@@ -43,6 +43,13 @@ def template(packet: dict) -> str:
         why = ", ".join(REASON_TEXT[r] for r in top["reasons"] if r in REASON_TEXT) or "best score in its category"
         lines.append(f"Put Rs {s['amount']:,.0f} into {s['bucket']}: {top['name']} "
                      f"(rank {top['rank']} of {top['peers']}; {why}).")
+    watch = {"DEEP_DRAWDOWN": "far below its 52-week high", "MOMENTUM_WEAK": "lagging the index",
+             "BELOW_200D_AVERAGE": "below its 200-day average", "ILLIQUID": "thinly traded",
+             "HIGH_VOLATILITY": "very volatile"}
+    for r in packet.get("satellite_review", []):
+        notes = [watch[c] for c in r["reasons"] if c in watch]
+        if notes:
+            lines.append(f"Watch {r['name']}: " + ", ".join(notes) + ".")
     for f in packet["flags"]:
         lines.append(f"Flag: {f['name']} is below cost ({f['flag']}).")
     lines.append(packet["disclaimer"])

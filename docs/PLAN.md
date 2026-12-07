@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phases 0–4 built. Open: real-CAS check, a week of live alerts, equity satellite screen, company documents.
+Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phases 0–4 built. Open: real-CAS check, a week of live alerts, company documents.
 
 ## Summary
 
@@ -133,7 +133,8 @@ Exit: XIRR and capital gains match casparser's reconciled report (pending: needs
 - [x] `quant/scorecard.py`: within-category percentiles for Sortino/Sharpe (60/40 on 5y/3y), rolling beat-TRI %, capture ratios, alpha, TER
 - [x] `policy/rules.py`: AUM floor, manager tenure ≥ 3 years, riskometer cap, satellite cap, goal-bucket allocation
 - [x] `quant/rebalance.py`: ±5 pp or ±25% relative bands; cash-flow first (where to put this month's SIP)
-- [ ] Equity satellite screen: promoter holding and pledge trend from BSE XBRL, MF holding change
+- [x] Equity satellite screen, price-based (`quant/stocks.py`, `cli.py screen`, `get_stock_profile`): split-adjusted momentum vs index, 52-week drawdown/position, 200-day average, volatility, liquidity
+- [ ] Promoter holding / pledge trend and MF holding change: skipped by decision (BSE/NSE shareholding endpoints refuse automated access; no impersonation)
 - [x] Decision packet + reason codes; `get_suggestions`, `get_rebalance_plan`; agent explains via Gemini
 - [x] `critic/` gates every output
 
