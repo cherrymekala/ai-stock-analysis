@@ -37,15 +37,30 @@ class NavRow:
     isin_reinvest: str | None
     nav: float
     as_of: date
+    plan_raw: str = ""      # AMFI's own Plan column (8-column format); often blank
+    option_raw: str = ""    # AMFI's own Option column (8-column format); often blank
 
+    # AMFI's column first, then the scheme name. When neither says, the answer is
+    # 'unknown': about 5,700 live rows have blank columns and a bare name, and
+    # guessing 'regular'/'growth' for them would put wrong data in peer groups.
     @property
     def plan(self) -> str:
-        return "direct" if re.search(r"\bdirect\b", self.scheme_name, re.I) else "regular"
+        for text in (self.plan_raw, self.scheme_name):
+            if re.search(r"\bdirect\b", text, re.I):
+                return "direct"
+            if re.search(r"\bregular\b", text, re.I):
+                return "regular"
+        return "unknown"
 
     @property
     def option(self) -> str:
-        n = self.scheme_name.lower()
-        return "idcw" if any(k in n for k in ("idcw", "dividend", "payout", "reinvest")) else "growth"
+        for text in (self.option_raw, self.scheme_name):
+            t = text.lower()
+            if any(k in t for k in ("idcw", "dividend", "payout", "reinvest", "bonus")):
+                return "idcw"
+            if "growth" in t:
+                return "growth"
+        return "unknown"
 
 
 def _isin(v: str) -> str | None:
@@ -58,13 +73,28 @@ def parse_navall(text: str) -> tuple[list[NavRow], list[str]]:
     rows: list[NavRow] = []
     warnings: list[str] = []
     category = amc = ""
+    # Columns are read by header name: AMFI added Plan and Option columns in 2026
+    # (8 columns), and older files have 6. Default to the 6-column layout.
+    col = {"name": 3, "nav": 4, "date": 5, "plan": None, "option": None}
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if not line or line.startswith("Scheme Code"):
+        if not line:
             continue
-        parts = line.split(";")
-        if len(parts) >= 6 and parts[0].strip().isdigit():
-            code, isin_g, isin_r, name, nav_s, date_s = (p.strip() for p in parts[:6])
+        if line.startswith("Scheme Code"):
+            heads = [h.strip().lower() for h in line.split(";")]
+            find = lambda *keys: next((i for i, h in enumerate(heads) if any(k in h for k in keys)), None)
+            col = {"name": find("scheme name"), "nav": find("net asset value", "nav"),
+                   "date": find("date"), "plan": find("plan"), "option": find("option")}
+            if None in (col["name"], col["nav"], col["date"]):
+                warnings.append(f"line {lineno}: unrecognised header {line!r}")
+                col = {"name": 3, "nav": 4, "date": 5, "plan": None, "option": None}
+            continue
+        parts = [p.strip() for p in line.split(";")]
+        if len(parts) > max(col["name"], col["nav"], col["date"]) and parts[0].isdigit():
+            code, isin_g, isin_r = parts[0], parts[1], parts[2]
+            name, nav_s, date_s = parts[col["name"]], parts[col["nav"]], parts[col["date"]]
+            plan_raw = parts[col["plan"]] if col["plan"] is not None else ""
+            option_raw = parts[col["option"]] if col["option"] is not None else ""
             try:
                 nav = float(nav_s.replace(",", ""))
             except ValueError:
@@ -77,7 +107,8 @@ def parse_navall(text: str) -> tuple[list[NavRow], list[str]]:
             if nav <= 0:
                 warnings.append(f"line {lineno}: non-positive NAV for {code}")
                 continue
-            rows.append(NavRow(int(code), name, amc, category, _isin(isin_g), _isin(isin_r), nav, d))
+            rows.append(NavRow(int(code), name, amc, category, _isin(isin_g), _isin(isin_r), nav, d,
+                               plan_raw, option_raw))
         elif "Schemes(" in line or "Schemes (" in line:
             category = line
         else:
@@ -121,7 +152,9 @@ def fetch_and_ingest(con) -> dict:  # pragma: no cover - network
     last = None
     for url in URLS:
         try:
-            text = get(url).text
+            # AMFI serves UTF-8 without a charset header, so requests would decode it
+            # as Latin-1 and turn "Children’s" into mojibake. Decode explicitly.
+            text = get(url).content.decode("utf-8", errors="replace")
             break
         except Exception as e:
             last = e
@@ -129,6 +162,13 @@ def fetch_and_ingest(con) -> dict:  # pragma: no cover - network
         db.log_run(con, "amfi_nav", False, message=str(last))
         raise RuntimeError(f"AMFI NAV unavailable: {last}")
     result = ingest_text(con, text)
+    if result["rows"] == 0:
+        # A file full of scheme rows that parses to nothing means the format changed.
+        # Fail loudly so the health check alerts, instead of logging a quiet success.
+        candidates = sum(1 for ln in text.splitlines() if ln.split(";", 1)[0].strip().isdigit())
+        msg = f"parsed 0 NAV rows from {candidates} scheme lines; format may have changed"
+        db.log_run(con, "amfi_nav", False, message=msg)
+        raise RuntimeError(f"AMFI NAV: {msg}")
     archive(text, result["as_of"])
     msg = f"unclassified: {result['unclassified_categories']}" if result["unclassified_categories"] else ""
     db.log_run(con, "amfi_nav", True, result["as_of"], result["rows"], msg)
