@@ -13,6 +13,7 @@
     python cli.py ingest-daily                # AMFI NAV + NSE bhavcopy + health check
     python cli.py backfill-nav 122639 120716  # mfapi history for schemes (+ peers)
     python cli.py status                      # row counts and last feed runs
+    python cli.py ingest-meta                 # fund facts (AUM, TER, managers, riskometer), weekly
 
   Portfolio (Phase 1, private data stays in data/):
     python cli.py import-cas cas.pdf          # password prompted (usually your PAN)
@@ -543,6 +544,24 @@ def cmd_ask_in(args) -> int:
     return 0
 
 
+def cmd_ingest_meta(args) -> int:
+    from ingest import scheme_meta
+    from policy.rules import CANDIDATE_CATEGORIES
+    from store import db
+    con = db.connect(args.db)
+    cats = args.categories.split(",") if args.categories else \
+        sorted({c for cs in CANDIDATE_CATEGORIES.values() for c in cs})
+    targets = scheme_meta.target_codes(con, cats)
+    if args.limit:
+        targets = targets[: args.limit]
+    print(f"fetching fund facts for {len(targets)} schemes ({', '.join(cats)} + held)")
+    r = scheme_meta.fetch_and_ingest(con, targets)
+    print(f"{r['rows']} rows; {len(r['failed'])} failed")
+    for code, msg in r["failed"][:10]:
+        print(f"  {code}: {msg}")
+    return 0 if r["rows"] else 1
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
@@ -653,6 +672,11 @@ def main() -> int:
     ei.add_argument("--json", default=None); ei.set_defaults(func=cmd_eval_in)
     ai = sub.add_parser("ask-in"); ai.add_argument("question")
     ai.add_argument("--llm", action="store_true"); ai.set_defaults(func=cmd_ask_in)
+
+    im = sub.add_parser("ingest-meta"); im.add_argument("--db", default=None, help=dbh)
+    im.add_argument("--categories", default=None, help="comma-separated; default = suggestion categories")
+    im.add_argument("--limit", type=int, default=0)
+    im.set_defaults(func=cmd_ingest_meta)
 
     args = p.parse_args()
     return args.func(args)

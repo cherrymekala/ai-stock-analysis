@@ -129,6 +129,11 @@ def test_rules_exclude_with_reason_and_flag_missing_data():
     ok, why = check_fund({"aum_cr": 100, "manager_since": date(2024, 1, 1), "riskometer": 6}, p, date(2026, 1, 1), r)
     assert not ok and set(why) == {"EXCLUDED_AUM_BELOW_FLOOR", "EXCLUDED_MANAGER_TENURE",
                                    "EXCLUDED_RISKOMETER_ABOVE_PROFILE"}
+    # equity funds are all riskometer 6: allowed in equity buckets, never in debt_liquid
+    very_high = {"aum_cr": 5000, "manager_since": date(2015, 1, 1), "riskometer": 6}
+    assert check_fund(very_high, p, date(2026, 1, 1), r, "core") == (True, [])
+    ok, why = check_fund(very_high, p, date(2026, 1, 1), r, "debt_liquid")
+    assert not ok and why == ["EXCLUDED_RISKOMETER_ABOVE_BUCKET"]
     ok, why = check_fund(None, p, date(2026, 1, 1), r)
     assert ok and "DATA_MISSING_AUM" in why
     assert bucket_of("equity", None) == "satellite" and bucket_of("mf", "equity.index") == "core"
@@ -168,9 +173,9 @@ def con():
         c.execute("INSERT INTO schemes VALUES (?, ?, 'AMC', '', 'equity.flexi_cap', 'direct', 'growth', ?, NULL, '2015-01-01', '2026-12-01')",
                   [100000 + k, names[k], f"INF00000000{k}"])
         c.executemany("INSERT INTO nav VALUES (?, ?, ?, 'test', now())", [(100000 + k, d, v) for d, v in navs[k]])
-    c.execute("INSERT INTO scheme_meta VALUES (100006, '2026-06-01', 50, 0.01, '2015-01-01', 5, NULL, now())")
+    c.execute("INSERT INTO scheme_meta (scheme_code, as_of, aum_cr, ter, manager_since, riskometer, exit_load, ingested_at) VALUES (100006, '2026-06-01', 50, 0.01, '2015-01-01', 5, NULL, now())")
     # disclosed after the packet date: must be ignored (point in time)
-    c.execute("INSERT INTO scheme_meta VALUES (100005, '2026-11-30', 50, 0.01, '2015-01-01', 5, NULL, now())")
+    c.execute("INSERT INTO scheme_meta (scheme_code, as_of, aum_cr, ter, manager_since, riskometer, exit_load, ingested_at) VALUES (100005, '2026-11-30', 50, 0.01, '2015-01-01', 5, NULL, now())")
     c.execute("""INSERT INTO my_holdings VALUES ('2026-11-30', 'cas_cdsl', 'equity', 'INE0000STK01', 'x', NULL,
                  'Stock A', 100, 600, 60000, 30000, now())""")
     c.execute("""INSERT INTO my_holdings VALUES ('2026-11-30', 'cas_cams', 'mf', 'INF000000001', '1', 100001,

@@ -132,7 +132,8 @@ def fund_changes(con, today: date) -> list[Alert]:
         code = p["scheme_code"]
         if p["kind"] != "mf" or not code:
             continue
-        meta = con.execute("""SELECT arg_max(riskometer, as_of), arg_max(manager_since, as_of)
+        meta = con.execute("""SELECT arg_max(riskometer, as_of), arg_max(coalesce(managers,
+                                     CAST(manager_since AS VARCHAR)), as_of)
                               FROM scheme_meta WHERE scheme_code = ? AND as_of <= ?""", [code, today]).fetchone()
         current = {"category": p["category"], "riskometer": meta[0] if meta else None,
                    "manager": meta[1] if meta else None}

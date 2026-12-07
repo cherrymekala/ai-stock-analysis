@@ -36,6 +36,10 @@ cd "$SCRIPT_DIR"
 
 # Run the main analysis and log output
 python3 cli.py ingest-daily >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
+# Fund facts change monthly at most: refresh on Sundays.
+if [ "$(date +%u)" = "7" ]; then
+    python3 cli.py ingest-meta >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
+fi
 python3 cli.py alerts --fetch-announcements >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
 
 echo "✅ Analysis completed at $(date)" >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log"

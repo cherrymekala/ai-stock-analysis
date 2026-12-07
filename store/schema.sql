@@ -177,3 +177,9 @@ CREATE TABLE IF NOT EXISTS alerts_sent (
     channel         VARCHAR NOT NULL,         -- 'discord' | 'dry_run'
     PRIMARY KEY (day, rule, subject)
 );
+
+-- scheme_meta additions (fund-facts feed). ADD COLUMN IF NOT EXISTS keeps
+-- databases created before this feed working.
+ALTER TABLE scheme_meta ADD COLUMN IF NOT EXISTS managers VARCHAR;      -- '; '-joined names as published
+ALTER TABLE scheme_meta ADD COLUMN IF NOT EXISTS ter_date DATE;         -- date the TER figure refers to
+ALTER TABLE scheme_meta ADD COLUMN IF NOT EXISTS source VARCHAR;        -- 'kuvera' | 'manual'
