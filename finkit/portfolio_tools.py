@@ -100,4 +100,22 @@ def register_suggestion_tools(reg: ToolRegistry, db_path: str | None = None,
             return {"error": str(e)}
         return {"as_of": p["as_of"], "plans": p["plans"], "sell_only_at_profit": p["sell_only_at_profit"]}
 
+    @reg.register(description=(
+        "Price profile of one NSE stock (ISIN, symbol or name): 12-1 and 6-1 month momentum, "
+        "momentum relative to the benchmark index fund, drop from 52-week high, position in the "
+        "52-week range, 200-day average, volatility, median daily traded value, and reason codes. "
+        "Split/bonus adjusted. No shareholding or pledge data."))
+    def get_stock_profile(stock: str) -> dict:
+        from quant.stocks import profile, resolve_stock
+        con = _con()
+        isin = resolve_stock(con, stock)
+        if not isin:
+            return {"error": f"No NSE stock matches {stock!r}."}
+        bench = None
+        try:
+            bench = _profile().benchmark_code
+        except FileNotFoundError:
+            pass
+        return profile(con, isin, benchmark_code=bench)
+
     return reg

@@ -64,7 +64,13 @@ def build_packet(con, profile, as_of: date | None = None) -> dict:
                 suggestions.append({"goal": g.name, "bucket": b["bucket"], "amount": b["invest_this_month"],
                                     "candidates": c,
                                     "reasons": [] if c else ["NO_ELIGIBLE_CANDIDATE_WITH_HISTORY"]})
+    from quant.stocks import screen_holdings
+    review = [{"name": r["name"] or r["symbol"] or r["isin"], "isin": r["isin"],
+               "reasons": r.get("reasons", []),
+               **{k: r[k] for k in ("rel_12_1", "ret_12_1", "dd_52w", "vol_ann") if r.get(k) is not None}}
+              for r in screen_holdings(con, as_of, profile.benchmark_code)]
     packet = {"as_of": str(as_of), "risk_profile": profile.risk_profile,
+              "satellite_review": review,
               "sell_only_at_profit": profile.sell_only_at_profit,
               "portfolio_value": s["total_value"], "flags": s["flags"],
               "plans": plans, "suggestions": suggestions,

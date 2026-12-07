@@ -25,6 +25,7 @@
     python cli.py scorecard equity.flexi_cap  # category ranking
     python cli.py suggest [--llm] [--json]    # decision packet + critic-checked explanation
     python cli.py backtest equity.large_cap --start 2016-01-01
+    python cli.py screen [TCS INFY ...]       # price screen (held stocks by default)
 
   Watch and alert (Phase 3; DISCORD_BOT_TOKEN + DISCORD_USER_ID in .env):
     python cli.py alerts --dry-run            # show what would be sent
@@ -562,6 +563,39 @@ def cmd_ingest_meta(args) -> int:
     return 0 if r["rows"] else 1
 
 
+def cmd_screen(args) -> int:
+    from datetime import date
+    from quant.stocks import profile, resolve_stock, screen_holdings
+    from store import db
+    con = db.connect(args.db)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    if args.stocks:
+        rows = []
+        for s in args.stocks:
+            isin = resolve_stock(con, s)
+            if isin:
+                rows.append(profile(con, isin, as_of, args.benchmark))
+            else:
+                print(f"no NSE stock matches {s!r}", file=sys.stderr)
+    else:
+        rows = screen_holdings(con, as_of, args.benchmark)
+    if not rows:
+        print("nothing to screen (no equity holdings imported; pass symbols instead)")
+        return 1
+    if args.json:
+        print(json.dumps(rows, indent=2, default=str))
+        return 0
+    pct = lambda x: "    -" if x is None else f"{x * 100:5.0f}%"  # noqa: E731
+    print(f"{'stock':14} {'12-1':>6} {'rel':>6} {'off hi':>6} {'vol':>6} {'Rs cr/d':>8}  flags")
+    for r in rows:
+        v = r.get("value_cr_median")
+        print(f"{(r['symbol'] or r['isin'])[:14]:14} {pct(r.get('ret_12_1')):>6} {pct(r.get('rel_12_1')):>6} "
+              f"{pct(r.get('dd_52w')):>6} {pct(r.get('vol_ann')):>6} {'-' if v is None else f'{v:,.1f}':>8}  "
+              + " ".join(r.get("reasons", [])))
+    print(f"\nprice data to {max((r['price_date'] or '') for r in rows)}; split/bonus adjusted via NSE prev_close")
+    return 0
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
@@ -677,6 +711,12 @@ def main() -> int:
     im.add_argument("--categories", default=None, help="comma-separated; default = suggestion categories")
     im.add_argument("--limit", type=int, default=0)
     im.set_defaults(func=cmd_ingest_meta)
+
+    scr = sub.add_parser("screen"); scr.add_argument("stocks", nargs="*", help="ISINs, symbols or names")
+    scr.add_argument("--db", default=None, help=dbh); scr.add_argument("--as-of", default=None)
+    scr.add_argument("--benchmark", type=int, default=120716, help="index fund AMFI code (0 = none)")
+    scr.add_argument("--json", action="store_true")
+    scr.set_defaults(func=cmd_screen)
 
     args = p.parse_args()
     return args.func(args)
