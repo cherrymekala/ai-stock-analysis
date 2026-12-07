@@ -166,7 +166,7 @@ def build_registry(rag, fixtures: Path) -> ToolRegistry:
         network=True, timeout_s=25.0)
     def get_technical_indicators(ticker: str) -> dict:
         try:
-            from main import fetch_alpha_vantage_indicators
+            from legacy.us.main import fetch_alpha_vantage_indicators
             data = fetch_alpha_vantage_indicators(ticker.upper())
             return data or {"error": "no indicator data returned"}
         except Exception as exc:
@@ -178,7 +178,7 @@ def build_registry(rag, fixtures: Path) -> ToolRegistry:
         network=True, timeout_s=25.0)
     def get_market_snapshot(ticker: str) -> dict:
         try:
-            from main import fetch_market_snapshot
+            from legacy.us.main import fetch_market_snapshot
             data = fetch_market_snapshot(ticker.upper())
             return data or {"error": "no market data returned"}
         except Exception as exc:

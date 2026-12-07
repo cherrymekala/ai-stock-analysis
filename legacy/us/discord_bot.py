@@ -3,10 +3,10 @@ from discord.ext import commands, tasks
 import os
 import json
 from dotenv import load_dotenv
-from main import fetch_market_snapshot, fetch_news_headlines, analyze_with_llm, SEC_FILINGS_AVAILABLE, ADVANCED_SEC_AVAILABLE
+from legacy.us.main import fetch_market_snapshot, fetch_news_headlines, analyze_with_llm, SEC_FILINGS_AVAILABLE, ADVANCED_SEC_AVAILABLE
 
 try:
-    from sec_filings import (
+    from legacy.us.sec_filings import (
         fetch_xbrl_financials,
         fetch_8k_events,
         fetch_insider_trading_data,
