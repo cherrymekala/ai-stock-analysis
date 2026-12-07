@@ -29,6 +29,11 @@
     python cli.py alerts --dry-run            # show what would be sent
     python cli.py alerts                      # send new alerts as a Discord DM
 
+  Research Q&A on Indian documents (Phase 4):
+    python cli.py fetch-docs                  # download eval/corpus_in.json PDFs to data/docs
+    python cli.py eval-in                     # IN ablation on eval/golden_in.jsonl
+    python cli.py ask-in "What is the exit load of Parag Parikh Flexi Cap Fund?"
+
 Everything runs against the filings cached under eval/fixtures by
 `fetch_fixtures.py`, so results are offline and reproducible.
 """
@@ -496,6 +501,48 @@ def cmd_alerts(args) -> int:
     return 0
 
 
+def _in_rag(config):
+    from finkit.entities import EntityResolver
+    from ingest.documents import MANIFEST, load_corpus
+    manifest = json.loads(Path(MANIFEST).read_text())
+    return FilingRAG(load_corpus(), config, resolver=EntityResolver.from_manifest(manifest))
+
+
+def cmd_fetch_docs(args) -> int:
+    from ingest.documents import fetch
+    got = fetch()
+    print(f"downloaded {len(got)} document(s)" + (f": {', '.join(got)}" if got else " (all present)"))
+    return 0
+
+
+def cmd_eval_in(args) -> int:
+    from finkit.pipeline import IN_LADDER
+    cases = load_golden(args.golden)
+    rows = []
+    for cfg in IN_LADDER:
+        r = evaluate_retrieval(_in_rag(cfg), cases, k=5)
+        rows.append((cfg.name, r))
+        print(f"{cfg.name:36} hit@5 {r['hit@5']:.3f}  mrr {r['mrr']:.3f}  "
+              f"purity@5 {r['ticker_purity@5']:.3f}  oos-abstain {r['abstain_rate_out_of_scope']}")
+    final = rows[-1][1]
+    misses = [p for p in final["per_case"] if not p.get("out_of_scope") and p["hit@5"] < 1]
+    for m in misses:
+        print(f"  miss {m['id']}: got {m['retrieved'][:3]} expected {m['expected']}")
+    if args.json:
+        Path(args.json).write_text(json.dumps({n: r for n, r in rows}, indent=2, default=str))
+    ok = final["hit@5"] >= 0.9 and final["ticker_purity@5"] == 1.0
+    print(f"\nexit check (hit@5 >= 0.9, purity 1.0): {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
+def cmd_ask_in(args) -> int:
+    from finkit.pipeline import IN_DEFAULT
+    rag = _in_rag(IN_DEFAULT)
+    ans = answer_question(rag, args.question, get_generator("auto" if args.llm else "none"))
+    print(ans.text if hasattr(ans, "text") else ans)
+    return 0
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
@@ -600,6 +647,12 @@ def main() -> int:
     al.add_argument("--profile", default=None)
     al.add_argument("--fetch-announcements", action="store_true", help="best-effort NSE fetch first")
     al.set_defaults(func=cmd_alerts)
+
+    sub.add_parser("fetch-docs").set_defaults(func=cmd_fetch_docs)
+    ei = sub.add_parser("eval-in"); ei.add_argument("--golden", default=str(Path("eval/golden_in.jsonl")))
+    ei.add_argument("--json", default=None); ei.set_defaults(func=cmd_eval_in)
+    ai = sub.add_parser("ask-in"); ai.add_argument("question")
+    ai.add_argument("--llm", action="store_true"); ai.set_defaults(func=cmd_ask_in)
 
     args = p.parse_args()
     return args.func(args)

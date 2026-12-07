@@ -46,6 +46,8 @@ class RagConfig:
     top_k: int = 5
     ticker_filter: bool = False           # scope to the ticker named in the query
     abstain_below: float | None = None
+    point_in_time: bool = False           # dated corpora: latest doc per entity, as_of from the question
+    require_entity: bool = False          # abstain when the question names no covered entity
 
 
 @dataclass
@@ -58,8 +60,11 @@ class Hit:
 
 class FilingRAG:
     def __init__(self, sections: list[FilingSection], config: RagConfig,
-                 embedder: Embedder | None = None, reranker=None):
+                 embedder: Embedder | None = None, reranker=None, resolver=None):
+        """resolver: optional callable(query) -> entity id, used instead of the
+        built-in ticker matcher (the Indian corpus passes an EntityResolver)."""
         self.sections = sections
+        self.resolver = resolver
         self.config = config
         self.chunks: list[Chunk] = chunk_sections(sections, config.chunker, **config.chunk_kwargs)
         texts = [c.text for c in self.chunks]
@@ -73,6 +78,7 @@ class FilingRAG:
 
         self.tickers = sorted({c.ticker for c in self.chunks})
         self._ticker_of = np.array([c.ticker for c in self.chunks])
+        self._date_of = np.array([c.filing_date for c in self.chunks])
 
     # ---------------------------------------------------------------- query
     def resolve_ticker(self, query: str) -> str | None:
@@ -84,6 +90,8 @@ class FilingRAG:
         and is wrong. Applied BEFORE ranking, never after -- post-filtering
         silently shrinks top-k.
         """
+        if self.resolver is not None:
+            return self.resolver(query)
         upper = query.upper()
         for t in self.tickers:
             if re.search(rf"\b{re.escape(t)}\b", upper):
@@ -95,7 +103,25 @@ class FilingRAG:
                 return tick
         return None
 
-    def retrieve(self, query: str, ticker: str | None = None) -> list[Hit]:
+    resolve_entity = resolve_ticker   # Indian corpus: entity = ISIN / scheme / AMC id
+
+    def date_mask(self, scope: str | None, as_of: str | None) -> np.ndarray:
+        """Point-in-time scope: nothing dated after as_of, and per entity only
+        the latest document on or before it (a September factsheet must not
+        answer a question about October, nor an older one about 'now')."""
+        ok = np.ones(len(self.chunks), dtype=bool)
+        if as_of:
+            ok &= self._date_of <= as_of
+        ents = [scope] if scope else sorted(set(self._ticker_of[ok]))
+        for e in ents:
+            sel = ok & (self._ticker_of == e)
+            if sel.any():
+                latest = max(self._date_of[sel])
+                ok &= ~((self._ticker_of == e) & (self._date_of != latest))
+        return ok
+
+    def retrieve(self, query: str, ticker: str | None = None, as_of: str | None = None,
+                 point_in_time: bool = False) -> list[Hit]:
         cfg = self.config
         bm = self.bm25.score(query)
         dn = self.dense.score(query)
@@ -110,6 +136,8 @@ class FilingRAG:
         scope = ticker or (self.resolve_ticker(query) if cfg.ticker_filter else None)
         if scope:
             base = np.where(self._ticker_of == scope, base, -np.inf)
+        if point_in_time or as_of:
+            base = np.where(self.date_mask(scope, as_of), base, -np.inf)
 
         n_cand = max(cfg.candidates, cfg.top_k)
         cand = [int(i) for i in np.argsort(-base)[:n_cand] if np.isfinite(base[i])]
@@ -152,9 +180,20 @@ class FilingRAG:
             used += cost
         return "\n\n".join(parts), sources
 
-    def query(self, question: str, ticker: str | None = None) -> dict:
+    def query(self, question: str, ticker: str | None = None, as_of: str | None = None) -> dict:
         t0 = time.perf_counter()
-        hits = self.retrieve(question, ticker=ticker)
+        if self.config.point_in_time and as_of is None:
+            from .entities import parse_as_of
+            d = parse_as_of(question)
+            as_of = d.isoformat() if d else None
+        if self.config.require_entity and ticker is None:
+            ticker = self.resolve_entity(question)
+            if ticker is None:
+                return {"question": question, "hits": [], "context": "", "sources": [],
+                        "retrieved_doc_ids": [], "retrieved_tickers": [], "abstain": True,
+                        "abstain_reason": "no covered entity named",
+                        "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+        hits = self.retrieve(question, ticker=ticker, as_of=as_of, point_in_time=self.config.point_in_time)
         context, sources = self.build_context(hits)
         abstain = (not hits) or (
             self.config.abstain_below is not None and hits[0].score < self.config.abstain_below)
@@ -203,3 +242,18 @@ DIAGNOSTICS: list[RagConfig] = [
     RagConfig(name="hybrid RRF", chunker="section_aware", retrieval="hybrid",
               candidates=5, rerank=False, top_k=5),
 ]
+
+
+# --- Indian research corpus (Phase 4) -----------------------------------------
+# Same engine; the rungs show what entity scoping and point-in-time filtering
+# add on a corpus where every fund's page looks like its siblings'.
+IN_LADDER: list[RagConfig] = [
+    RagConfig(name="IN0 hybrid + rerank (no scoping)", chunker="section_aware", retrieval="hybrid",
+              candidates=40, rerank=True, top_k=5),
+    RagConfig(name="IN1 + entity scoping", chunker="section_aware", retrieval="hybrid",
+              candidates=40, rerank=True, top_k=5, ticker_filter=True),
+    RagConfig(name="IN2 + point-in-time (as_of)", chunker="section_aware", retrieval="hybrid",
+              candidates=40, rerank=True, top_k=5, ticker_filter=True, point_in_time=True,
+              require_entity=True),
+]
+IN_DEFAULT = IN_LADDER[-1]
