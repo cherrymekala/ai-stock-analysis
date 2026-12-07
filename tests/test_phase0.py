@@ -132,7 +132,7 @@ def test_health_flags_stale_and_missing_feeds(con):
     db.log_run(con, "amfi_nav", True, date(2026, 12, 6), 14000)
     db.log_run(con, "nse_bhavcopy", True, date(2026, 12, 1), 2000)
     probs = health.check(con, date(2026, 12, 7))
-    assert probs == ["nse_bhavcopy: last data 2026-12-01, 6 days old"]
+    assert probs == ["nse_bhavcopy: last data 2026-12-01, 4 business days old"]
 
 
 # AMFI's 2026 layout adds Plan and Option columns (8 columns). Lines copied from

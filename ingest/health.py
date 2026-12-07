@@ -1,16 +1,20 @@
-"""Daily feed health check and Discord DM notification.
+"""Daily feed health check.
 
 Runs after ingest. Reports a feed as stale when its last successful run is
-older than the allowed lag (AMFI: 1 day; NSE: 4 days, to ride out weekends
-and holidays). Posts to DISCORD_WEBHOOK_URL when set (point it at a private
-channel only you can see).
+older than the allowed lag in business days (AMFI: 1; NSE: 2, to ride out
+exchange holidays), so a Monday run never flags Friday's data as stale. Problems are printed by `ingest-daily`; delivery is
+the alert engine's job (alerts/rules.feed_health), deduped to one DM a day.
 """
 from __future__ import annotations
 
-import os
 from datetime import date, timedelta
 
-MAX_LAG = {"amfi_nav": 1, "nse_bhavcopy": 4}
+MAX_LAG = {"amfi_nav": 1, "nse_bhavcopy": 2}   # business days
+
+
+def _business_days(a: date, b: date) -> int:
+    from alerts.rules import business_days_between
+    return business_days_between(a, b)
 
 
 def check(con, today: date | None = None) -> list[str]:
@@ -22,8 +26,8 @@ def check(con, today: date | None = None) -> list[str]:
         last = row[0] if row else None
         if last is None:
             problems.append(f"{feed}: never succeeded")
-        elif (today - last) > timedelta(days=lag):
-            problems.append(f"{feed}: last data {last}, {(today - last).days} days old")
+        elif _business_days(last, today) > lag:
+            problems.append(f"{feed}: last data {last}, {_business_days(last, today)} business days old")
     for feed, msg in con.execute("""
             SELECT feed, message FROM feed_runs
             WHERE NOT ok AND run_at > now() - INTERVAL 1 DAY""").fetchall():
@@ -36,13 +40,3 @@ def check(con, today: date | None = None) -> list[str]:
         problems.append(f"{unclassified} live schemes have an unmapped SEBI category; "
                         "extend store/categories.py")
     return problems
-
-
-def notify(problems: list[str]) -> bool:  # pragma: no cover - network
-    url = os.getenv("DISCORD_WEBHOOK_URL")
-    if not url or not problems:
-        return False
-    import requests
-    body = "**Feed health**\n" + "\n".join(f"- {p}" for p in problems)
-    requests.post(url, json={"content": body[:1900]}, timeout=15)
-    return True

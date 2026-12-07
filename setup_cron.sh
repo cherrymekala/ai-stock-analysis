@@ -36,6 +36,7 @@ cd "$SCRIPT_DIR"
 
 # Run the main analysis and log output
 python3 cli.py ingest-daily >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
+python3 cli.py alerts --fetch-announcements >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log" 2>&1
 
 echo "✅ Analysis completed at $(date)" >> "$SCRIPT_DIR/cron_logs/ingest_$(date +%Y-%m-%d).log"
 EOF
@@ -58,7 +59,7 @@ echo ""
 echo "If the machine clock is UTC, use 18:00 UTC instead:"
 echo "   0 18 * * * $CRON_WRAPPER"
 echo ""
-echo "Set DISCORD_WEBHOOK_URL in .env to get a DM-style alert when a feed fails."
+echo "Set DISCORD_BOT_TOKEN and DISCORD_USER_ID in .env: alerts arrive as a private DM."
 echo ""
 echo "─────────────────────────────────────────"
 echo ""
@@ -78,8 +79,8 @@ echo "✅ Setup complete! Review .env file to ensure all API keys are set:"
 cat << 'ENVFILE'
    - OPENROUTER_API_KEY (required)
    - ALPHA_VANTAGE_API_KEY (optional, for technical indicators)
-   - DISCORD_BOT_TOKEN (optional, for Discord bot)
-   - DISCORD_CHANNEL_ID (optional, for Discord bot)
+   - DISCORD_BOT_TOKEN (for alert DMs)
+   - DISCORD_USER_ID (your Discord user id; the only recipient)
    - SLACK_BOT_TOKEN (optional, for Slack bot)
    - SLACK_CHANNEL_ID (optional, for Slack bot)
 ENVFILE

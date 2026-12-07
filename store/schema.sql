@@ -143,3 +143,37 @@ CREATE TABLE IF NOT EXISTS scheme_meta (
     ingested_at     TIMESTAMP NOT NULL,
     PRIMARY KEY (scheme_code, as_of)
 );
+
+-- ---------------------------------------------------------------------------
+-- Phase 3: watch and alert.
+
+-- Exchange announcements for held stocks (NSE corporate announcements).
+CREATE TABLE IF NOT EXISTS announcements (
+    isin            VARCHAR NOT NULL,
+    published_at    TIMESTAMP NOT NULL,
+    title           VARCHAR NOT NULL,
+    url             VARCHAR,
+    source          VARCHAR NOT NULL,         -- 'nse'
+    ingested_at     TIMESTAMP NOT NULL,
+    PRIMARY KEY (isin, published_at, title)
+);
+
+-- Last value each watcher saw (manager, riskometer, category per held scheme),
+-- so a change is reported once, when it happens.
+CREATE TABLE IF NOT EXISTS alert_state (
+    key             VARCHAR PRIMARY KEY,      -- e.g. 'category:120716'
+    value           VARCHAR,
+    updated_at      TIMESTAMP NOT NULL
+);
+
+-- Every alert delivered. The primary key is the dedupe rule:
+-- one alert per rule per subject per day.
+CREATE TABLE IF NOT EXISTS alerts_sent (
+    day             DATE NOT NULL,
+    rule            VARCHAR NOT NULL,
+    subject         VARCHAR NOT NULL,         -- ISIN, scheme code, goal or feed name
+    title           VARCHAR,
+    sent_at         TIMESTAMP NOT NULL,
+    channel         VARCHAR NOT NULL,         -- 'discord' | 'dry_run'
+    PRIMARY KEY (day, rule, subject)
+);

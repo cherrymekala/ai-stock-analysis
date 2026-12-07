@@ -25,6 +25,10 @@
     python cli.py suggest [--llm] [--json]    # decision packet + critic-checked explanation
     python cli.py backtest equity.large_cap --start 2016-01-01
 
+  Watch and alert (Phase 3; DISCORD_BOT_TOKEN + DISCORD_USER_ID in .env):
+    python cli.py alerts --dry-run            # show what would be sent
+    python cli.py alerts                      # send new alerts as a Discord DM
+
 Everything runs against the filings cached under eval/fixtures by
 `fetch_fixtures.py`, so results are offline and reproducible.
 """
@@ -293,7 +297,7 @@ def cmd_ingest_daily(args) -> int:
     problems = health.check(con)
     for pr in problems:
         print(f"HEALTH: {pr}", file=sys.stderr)
-    health.notify(problems)
+    # Delivery happens in `cli.py alerts` (deduped, business-day aware).
     return 1 if errors else 0
 
 
@@ -465,11 +469,39 @@ def cmd_backtest(args) -> int:
     return 0
 
 
+def cmd_alerts(args) -> int:
+    from datetime import date
+    from alerts import discord as dc
+    from alerts import engine
+    from policy import profile as prof
+    from store import db
+    con = db.connect(args.db)
+    if args.fetch_announcements:
+        from ingest import nse_announcements
+        r = nse_announcements.fetch_and_ingest(con, nse_announcements.held_symbols(con))
+        print(f"announcements: {r['rows']} rows" + (f", failed {r['failed']}" if r["failed"] else ""))
+    try:
+        profile = prof.load(args.profile)
+    except FileNotFoundError:
+        profile = None
+    today = date.fromisoformat(args.date) if args.date else date.today()
+    send = None if args.dry_run else dc.from_env()
+    if not args.dry_run and send is None:
+        print("set DISCORD_BOT_TOKEN and DISCORD_USER_ID in .env (or use --dry-run)", file=sys.stderr)
+        return 1
+    r = engine.run(con, today, profile, send=send, dry_run=args.dry_run)
+    for a in r["alerts"]:
+        print(a.text().replace("**", ""), end="\n\n")
+    print(f"{len(r['alerts'])} new alert(s); delivered {r['delivered']}")
+    return 0
+
+
 def cmd_status(args) -> int:
     from store import db
     con = db.connect(args.db)
     for t in ("schemes", "nav", "stocks", "prices", "corporate_actions", "index_tri",
-              "my_holdings", "my_transactions", "fund_holdings", "scheme_meta"):
+              "my_holdings", "my_transactions", "fund_holdings", "scheme_meta", "announcements",
+              "alerts_sent"):
         print(f"{t:18} {con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:>10}")
     print("\nlast runs:")
     for row in con.execute("""SELECT feed, max(run_at), arg_max(ok, run_at), arg_max(as_of, run_at)
@@ -561,6 +593,13 @@ def main() -> int:
     bt.add_argument("--horizon", type=int, default=12, help="forward-return months")
     bt.add_argument("--json", action="store_true")
     bt.set_defaults(func=cmd_backtest)
+
+    al = sub.add_parser("alerts"); al.add_argument("--db", default=None, help=dbh)
+    al.add_argument("--dry-run", action="store_true", help="print, do not send or record")
+    al.add_argument("--date", default=None, help="YYYY-MM-DD, default today")
+    al.add_argument("--profile", default=None)
+    al.add_argument("--fetch-announcements", action="store_true", help="best-effort NSE fetch first")
+    al.set_defaults(func=cmd_alerts)
 
     args = p.parse_args()
     return args.func(args)

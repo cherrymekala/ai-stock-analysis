@@ -1,6 +1,6 @@
 # ai-stock-analysis → Personal Investment Agent: Plan
 
-Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Next: scheme_meta feed and the equity satellite screen.
+Status as of 2026-12-07: Phases 0–1 merged; Phase 2 core (scorecard, rules, rebalance, packet, critic, backtest) built. Phase 3 alerts built. Next: a week of live alerts, scheme_meta feed, equity satellite screen.
 
 ## Summary
 
@@ -107,7 +107,7 @@ PII rule: CAS PDFs, `my_lots` and `user_profile.yaml` stay local and in `.gitign
 - [x] `ingest/mf_history.py`: mfapi backfill that never overwrites AMFI rows; `mirror_mismatches` check; 30-day chunks for AMFI history fallback
 - [x] `store/categories.py`: SEBI categories versioned across the 2026 framework
 - [x] `ingest/nse_bhavcopy.py`: UDiFF bhavcopy keyed on ISIN; split/bonus adjustment
-- [x] Cron at 23:30 IST; `ingest/health.py` posts to `DISCORD_WEBHOOK_URL` on failure
+- [x] Cron at 23:30 IST; `ingest/health.py` checks feeds (alerts deliver failures since Phase 3)
 - [x] Verify live: `python cli.py ingest-daily` run on 7 Dec 2026 — 14,251 NAVs, 3,476 NSE prices. It caught AMFI's new 8-column NAVAll format (0 rows parsed before the fix), Latin-1 mojibake and 7,161 unmapped categories; all fixed
 - [ ] `ingest/amfi_history.py` fallback fetcher (chunking helper exists)
 - [ ] Benchmark TRI ingest (`index_tri` table exists; use jugaad-data `index_tri_raw`)
@@ -143,10 +143,10 @@ Still needed for the rules to bite: a `scheme_meta` feed (AUM, TER, manager star
 
 ### Phase 3: watch and alert
 
-- [ ] `alerts/rules.py`: NAV/price move > 2σ, drawdown thresholds, new announcement for a held ISIN, manager change, riskometer or category change, overlap or band breach, Feb–Mar LTCG-harvest window
-- [ ] Discord: DM-only bot locked to your user ID (rebuilt from `legacy/us/discord_bot.py`), one alert per rule per day, each with reason code and source link
+- [x] `alerts/rules.py`: NAV/price move > 2σ, drawdown thresholds, new announcement for a held ISIN, manager change, riskometer or category change, overlap or band breach, Feb–Mar LTCG-harvest window
+- [x] Discord: DM-only bot locked to your user ID (rebuilt from `legacy/us/discord_bot.py`), one alert per rule per day, each with reason code and source link
 
-Exit: a week of alerts with no duplicates and no false feed-failure alerts.
+Exit: a week of alerts with no duplicates and no false feed-failure alerts. Pending: needs the bot token and user id in `.env` and the cron running for a week. NSE announcement fetch is best effort and not yet verified live.
 
 ### Phase 4: research Q&A
 
