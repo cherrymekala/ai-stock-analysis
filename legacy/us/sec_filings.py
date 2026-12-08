@@ -1,11 +1,26 @@
+import os
 import requests
 import re
 from typing import List, Dict, Optional
 from datetime import datetime, timedelta
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# SEC requires every automated client to identify itself with a name and a
+# contact email (https://www.sec.gov/os/accessing-edgar-data). Set your own in
+# .env as SEC_USER_AGENT="Your Name you@example.com"; requests without it are
+# likely to be refused.
+SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "").strip()
 HEADERS = {
-    "User-Agent": "Cherry Mekala cherry@email.com",
+    "User-Agent": SEC_USER_AGENT or "ai-stock-analysis (SEC_USER_AGENT not set)",
 }
+
+
+def require_user_agent() -> None:
+    if not SEC_USER_AGENT:
+        raise SystemExit('Set SEC_USER_AGENT="Your Name you@example.com" in .env before fetching from SEC EDGAR.')
 
 SEC_COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
