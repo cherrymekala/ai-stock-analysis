@@ -19,8 +19,8 @@ Goals, in build order:
 
 | Topic | Decision |
 | --- | --- |
-| Broker / holdings import | Groww. Free CDSL CAS parsed with `casparser` is the primary import; Groww holdings export as a manual top-up. No Groww or Kite API. |
-| Current holdings | A small direct-equity portfolio. Real holdings come from the CAS import and stay local; never in this repo. |
+| Broker / holdings import | Broker-agnostic. Free CAS statements (CAMS/KFintech detailed for funds, CDSL/NSDL for demat) parsed with `casparser` are the primary import; a broker holdings CSV (Groww-tested) is a top-up. No broker APIs. |
+| Holdings | Whatever the user imports. Real holdings stay in the local DuckDB file; never in this repo. |
 | Tax regime | Read from `user_profile.yaml`. Under the new regime ELSS gets no 80C credit, so it is scored like any other equity fund. |
 | Goals | Defined per user in `user_profile.yaml`, each with a horizon and an allocation band: for example a long-term equity-heavy goal and a short-horizon goal held mostly in debt/liquid. |
 | Selling rule | Configurable (`sell_only_at_profit`). When on, the agent never suggests a loss sale; it flags positions below cost for over 12 months and reports the opportunity cost. |

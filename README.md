@@ -1,7 +1,7 @@
 # stock-analysis
 
 > **Now becoming a personal investment agent for Indian stocks and mutual funds.**
-> Phase 0, the data spine, is in place: `ingest/` (AMFI daily NAV, mfapi history, NSE bhavcopy, feed health) writing to a point-in-time DuckDB store in `store/`. Run `python cli.py ingest-daily` nightly (see `setup_cron.sh`) and `python cli.py status` to inspect it. The original US/SEC daily-report app lives on in `legacy/us/` (`python -m legacy.us.main`); `finkit/` and its V0→V4 eval are unchanged. Personal research tool, not investment advice.
+> Import your CAS, then get XIRR, FIFO tax lots and Indian capital gains, fund scorecards with a walk-forward backtest, cash-flow-first rebalancing, a price screen for stocks, private Discord alerts and research Q&A over fund factsheets. Every number comes from deterministic code; the LLM only explains, and a critic checks it. **Start here: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).** Build plan and status: [docs/PLAN.md](docs/PLAN.md). The original US/SEC app lives on in `legacy/us/`; `finkit/` and its V0→V4 eval below are unchanged. Personal research tool, not investment advice.
 
 ## grounded SEC-filing QA and a tool-calling agent, built to be measured
 
