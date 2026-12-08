@@ -1,7 +1,124 @@
 # stock-analysis
 
-> **Now becoming a personal investment agent for Indian stocks and mutual funds.**
-> Phase 0, the data spine, is in place: `ingest/` (AMFI daily NAV, mfapi history, NSE bhavcopy, feed health) writing to a point-in-time DuckDB store in `store/`. Run `python cli.py ingest-daily` nightly (see `setup_cron.sh`) and `python cli.py status` to inspect it. The original US/SEC daily-report app lives on in `legacy/us/` (`python -m legacy.us.main`); `finkit/` and its V0→V4 eval are unchanged. Personal research tool, not investment advice.
+Two things live here:
+
+1. **An investment agent for Indian mutual funds and stocks.** Import your statements, then get XIRR, tax lots, fund rankings, monthly investment suggestions, private alerts and Q&A over fund factsheets.
+2. **Grounded Q&A over SEC filings**, built to be measured. It is described [further down](#grounded-sec-filing-qa-and-a-tool-calling-agent-built-to-be-measured), and the Indian side reuses its retrieval engine.
+
+Personal research tool, not investment advice.
+
+---
+
+## Indian investment agent
+
+**Design rule: the code decides, the LLM explains.** Every number comes from deterministic code, which:
+- tracks what you know as of each date, so later data never leaks into a past calculation;
+- explains every decision with reason codes;
+- refuses inputs it can't handle correctly.
+
+An LLM only turns the result into words. A checker throws out any explanation containing a number, fund or sale that the decision packet doesn't have.
+
+| Area | What you get | Command |
+| --- | --- | --- |
+| Portfolio | Value, XIRR, allocation, first-in-first-out tax lots, capital gains per financial year (current Indian rates), a flag on holdings below cost for over 12 months | `import-cas`, `portfolio` |
+| Fund scorecard | Ranks each fund within its category on Sortino, Sharpe, rolling beat-the-index rate, down-capture, alpha and expense ratio, using 5- and 3-year windows. Every score comes with reason codes. | `scorecard`, `backtest` |
+| Suggestions | Where this month's investment should go for each goal, filling underweight areas first, using rules on fund size, manager tenure and riskometer. It never suggests selling at a loss when `sell_only_at_profit` is on. | `suggest` |
+| Stock screen | Momentum vs the Nifty, distance below the 52-week high, 200-day average, volatility and liquidity. Prices are adjusted for splits and bonuses. | `screen` |
+| Alerts | Big moves, drawdowns, exchange announcements, fund category/manager/riskometer changes, allocation out of range, fund overlap, the Feb–Mar window to book tax-free gains, stale data feeds. Sent as a private Discord DM, at most once per day each. | `alerts` |
+| Research Q&A | Questions over fund factsheets, scoped to the fund named and to the right month | `fetch-docs`, `ask-in` |
+
+### Setup
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env                       # every key is optional
+
+python cli.py ingest-daily --days 400      # AMFI NAVs + about a year of NSE prices (slow the first time)
+python cli.py ingest-meta                  # fund facts: AUM, expense ratio, managers, riskometer
+python cli.py backfill-nav 120716 --peers  # NAV history for scoring; 120716 = UTI Nifty 50 Index Fund
+```
+
+### Your statements
+
+India has two kinds of consolidated account statement (CAS). Both are free. Get the ones that match what you hold.
+
+- **Mutual funds: the CAMS + KFintech detailed CAS** (recommended). Request it at [camsonline.com](https://www.camsonline.com) under **Investors → Statements → CAS – CAMS+KFintech**, or at [MF Central](https://www.mfcentral.com). Choose:
+  - **Detailed** (with transactions), not Summary;
+  - a period starting before your first investment;
+  - **all folios, including zero-balance ones**, so funds you sold completely still count towards realised gains;
+  - a password you choose.
+
+  It covers funds bought through any app, and its transaction history is what XIRR, tax lots and gains need.
+- **Shares in demat: the CDSL or NSDL CAS.** Your depository emails one each month in which you had a transaction; the password is usually your PAN in capitals. It lists holdings, not trades, so shares get value and allocation but no XIRR or tax lots.
+- **Broker holdings CSV** (optional top-up). Tested with Groww's export. Other brokers may work if their column names are similar (name, ISIN, quantity, average price, closing price).
+
+```bash
+mkdir -p cas && mv ~/Downloads/<statement>.pdf cas/   # cas/ is gitignored
+python cli.py import-cas cas/<statement>.pdf          # prompts for the password
+python cli.py import-groww holdings.csv --as-of 2026-12-05
+python cli.py portfolio
+```
+
+A statement that `casparser` reports problems with is refused rather than imported half-right.
+
+Your data never leaves your machine:
+- statements are files you keep;
+- holdings live in `data/invest.duckdb`;
+- your profile is `policy/user_profile.yaml`.
+
+All of these are gitignored.
+
+### Profile and daily use
+
+```bash
+cp policy/user_profile.example.yaml policy/user_profile.yaml   # goals, allocation bands, monthly investment
+python cli.py risk-quiz         # your profile is the lower of risk capacity and risk tolerance
+python cli.py suggest           # add --llm for a written explanation (Gemini; see .env.example)
+python cli.py screen            # price screen of the shares you hold
+python cli.py alerts --dry-run  # what tonight's alerts would say
+./setup_cron.sh                 # nightly ingest + alerts; fund facts refresh on Sundays
+```
+
+For alerts, set `DISCORD_BOT_TOKEN` and `DISCORD_USER_ID` in `.env`:
+1. Create a bot in the Discord Developer Portal and copy its token.
+2. Find your user ID: turn on Developer Mode, then right-click your name → Copy User ID.
+3. Open a DM with the bot once so it can message you.
+
+### Results
+
+**The fund scorecard has no edge in large caps.** This is a walk-forward backtest on real NAVs from 2016 to 2025: at each date the scorecard sees only data up to that date, and the table shows the next 12 months' return.
+
+| | Top 20% by score | Median fund | Nifty 50 index fund |
+| --- | --- | --- | --- |
+| Mean return over the next 12 months (10 yearly periods) | 14.6% | 14.4% | 14.0% |
+| Top 20% beat the median in | 60% of periods (45% when re-run every 6 months) | | |
+
+In large caps, a high score did not predict next year's returns. A low-cost index fund is the sensible core there unless a category's backtest shows an edge. Re-run it with `python cli.py backtest <category> --start 2016-01-01 --benchmark 120716`.
+
+**Research Q&A** was tested on 38 labelled questions plus 2 out-of-scope ones. The corpus is PPFAS factsheets for September and October 2025: 7 entities, 48 pages. Every expected answer was checked against its page.
+
+| Setup | Right page in top 5 | Pages from the right fund | Out-of-scope refused |
+| --- | --- | --- | --- |
+| Hybrid search + rerank | 0.711 | 0.589 | 0 of 2 |
+| + scope to the fund named | 0.842 | 1.000 | 0 of 2 |
+| + right month only, abstain on unknown fund | **0.974** | **1.000** | **2 of 2** |
+
+Sibling factsheet pages look alike, so plain search pulled 41% of its pages from the wrong fund. Questions without a date use the latest factsheet; "in September 2025" never reads a later one. Run it with `python cli.py fetch-docs && python cli.py eval-in`.
+
+### Data sources and limits
+
+| Data | Source | Limit |
+| --- | --- | --- |
+| Fund NAVs | AMFI daily file; mfapi.in for history | — |
+| Stock prices | NSE bhavcopy archive | Adjusted for splits and bonuses through NSE's restated previous close |
+| Fund facts | Kuvera's fund API via mf.captnemo.in | **Unofficial.** About 80% coverage; new schemes are often missing. Each row keeps its source and the date of the expense ratio. Manager tenure counts from the first team change observed. |
+| Exchange announcements | NSE, best effort | Not verified live |
+| Promoter holding and pledges | not included | BSE and NSE shareholding endpoints refuse automated access |
+
+Capital-gains tax figures are estimates. They leave out 2018 grandfathering, surcharge and cess, and setting off losses across heads of income.
+
+---
 
 ## grounded SEC-filing QA and a tool-calling agent, built to be measured
 
@@ -153,7 +270,7 @@ The asymmetry is the interesting part. **Choosing among six tools is a far easie
 ## Architecture
 
 ```
-fetch_fixtures.py ──▶ EDGAR → full text (no truncation) → entity decode
+legacy/us/fetch_fixtures.py ──▶ EDGAR → full text (no truncation) → entity decode
                   ──▶ item headings → TOC removed by density → sections
                   ──▶ cached JSON  (offline, reproducible eval)
 
@@ -190,7 +307,7 @@ agent  ──▶ ReAct loop over 6 tools; guards on steps, wall clock, repeat
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-python fetch_fixtures.py                 # cache 10-Ks (needs network, once)
+python -m legacy.us.fetch_fixtures       # cache 10-Ks (needs network and SEC_USER_AGENT, once)
 python verify_golden.py                  # assert every label is real
 python cli.py ingest                     # chunking statistics per strategy
 python cli.py ask "What charge did NVIDIA take on H20 inventory?"
@@ -199,7 +316,7 @@ python cli.py eval --config V4 --generation
 python cli.py compare                    # the tables above
 python cli.py calibrate                  # abstention threshold sweep
 python cli.py agent "How did Apple return capital to shareholders in 2025?"
-python -m pytest tests/ -q               # 43 tests, 0.08s, no network
+python -m pytest tests/ -q               # all tests, offline
 ```
 
 No API key is required for anything above. `OPENROUTER_API_KEY` plus `--llm` switches the generator and the agent planner from extractive passages to a real model; every metric in this README is measured without one, because retrieval quality and the deterministic output checks do not need a model.
@@ -219,10 +336,10 @@ finkit/
 eval/
   fixtures/      5 cached 10-Ks (AAPL, MSFT, NVDA, JPM, PFE)
   golden.jsonl   30 labelled questions, tagged by query type
-tests/           43 unit tests over the deterministic stages
+tests/           unit tests over the deterministic stages (no network)
 ```
 
-The original daily-report application (`main.py`, `streamlit_app.py`, `discord_bot.py`, `sec_filings.py`) is unchanged and still works.
+The original daily-report application lives in `legacy/us/` (`python -m legacy.us.main`, with Streamlit and Discord front ends) and still works.
 
 ---
 

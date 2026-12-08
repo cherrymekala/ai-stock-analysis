@@ -77,14 +77,8 @@ echo "To remove all cron jobs:"
 echo "   crontab -r"
 echo ""
 echo "Logs will be saved to:"
-echo "   $SCRIPT_DIR/cron_logs/daily_analysis_YYYY-MM-DD.log"
+echo "   $SCRIPT_DIR/cron_logs/ingest_YYYY-MM-DD.log"
 echo ""
-echo "✅ Setup complete! Review .env file to ensure all API keys are set:"
-cat << 'ENVFILE'
-   - OPENROUTER_API_KEY (required)
-   - ALPHA_VANTAGE_API_KEY (optional, for technical indicators)
-   - DISCORD_BOT_TOKEN (for alert DMs)
-   - DISCORD_USER_ID (your Discord user id; the only recipient)
-   - SLACK_BOT_TOKEN (optional, for Slack bot)
-   - SLACK_CHANNEL_ID (optional, for Slack bot)
-ENVFILE
+echo "✅ Setup complete. Optional settings in .env (see .env.example):"
+echo "   - DISCORD_BOT_TOKEN and DISCORD_USER_ID: nightly alerts as a private Discord DM"
+echo "   - GOOGLE_CLOUD_PROJECT or GEMINI_API_KEY: written explanations for 'suggest --llm'"

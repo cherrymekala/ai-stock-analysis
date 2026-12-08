@@ -19,7 +19,7 @@ from pathlib import Path
 import requests
 
 from finkit.filings import extract_sections, html_to_text
-from legacy.us.sec_filings import HEADERS, fetch_insider_trading_data, fetch_sec_filings, fetch_xbrl_financials
+from legacy.us.sec_filings import HEADERS, require_user_agent, fetch_insider_trading_data, fetch_sec_filings, fetch_xbrl_financials
 
 FIXTURES = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
 DEFAULT_TICKERS = ["AAPL", "MSFT", "NVDA", "JPM", "PFE"]
@@ -66,6 +66,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tickers", default=",".join(DEFAULT_TICKERS))
     args = ap.parse_args()
+    require_user_agent()
 
     FIXTURES.mkdir(parents=True, exist_ok=True)
     ok = 0
